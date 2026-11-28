@@ -97,6 +97,30 @@ else
 fi
 echo "-- Exclude Batch Functions"
 OPTIONS+=" -DEXCLUDE_BATCH_FUNCTIONS=ON"
+
+# OmniSubOperator micro-operators (rlev2 nextBatch-skipPending):
+# opt-in via environment — export OMNI_SUBOP_ENABLED=ON and
+# OMNI_SUBOP_ROOT=<OmniSubOperator install prefix> before invoking.
+# Unset or any value other than ON = completely native build
+# (identical to upstream behavior).
+if [ "${OMNI_SUBOP_ENABLED}" = "ON" ]; then
+    echo "-- ENABLE OmniSubOperator (OMNI_SUBOP_ROOT=${OMNI_SUBOP_ROOT:-<unset>})"
+    if [ -n "${OMNI_SUBOP_ROOT}" ]; then
+        # OPTIONS is word-split at the cmake invocation below; embedded
+        # quoting would be dropped, so reject paths with whitespace up
+        # front instead of producing broken cmake arguments.
+        if [ "${OMNI_SUBOP_ROOT#* }" != "${OMNI_SUBOP_ROOT}" ]; then
+            echo "ERROR: OMNI_SUBOP_ROOT contains whitespace: ${OMNI_SUBOP_ROOT}" >&2
+            exit 1
+        fi
+        OPTIONS+=" -DOMNI_SUBOP_ENABLED=ON"
+        OPTIONS+=" -DOMNI_SUBOP_ROOT=${OMNI_SUBOP_ROOT}"
+    else
+        # Enabled without a root: CMake's own FATAL_ERROR explains the
+        # missing prefix; do not silently build with an undefined root.
+        OPTIONS+=" -DOMNI_SUBOP_ENABLED=ON"
+    fi
+fi
 print_gcc_lib
 
 # need to delete the CMakeCache.txt to refresh the options
@@ -105,6 +129,21 @@ rm -rf $CWD/build/CMakeCache.txt && cmake -S $(cd $(dirname ${BASH_SOURCE[0]})/.
 cmake --build $CWD/build --clean-first $TARGETS -j $(test -z "${OMNI_COMPILER_THREAD_COUNT}" && echo $(nproc) || echo ${OMNI_COMPILER_THREAD_COUNT})
 # install requires root privilege
 cmake --install $CWD/build
+
+# OmniSubOperator: ship the micro-operator library next to the
+# native libs. The macro-ON operator library has a DT_NEEDED on
+# libomni_subop.so and Spark resolves native libs via
+# LD_LIBRARY_PATH=$OMNI_HOME/lib, so it must live in OMNI_HOME/lib.
+# (env_check's cleanups only touch libboostkit*.so, this file survives.)
+if [ -n "${OMNI_SUBOP_ENABLED}" ]; then
+    if [ -f "${OMNI_SUBOP_ROOT}/lib/libomni_subop.so" ]; then
+        \cp -f "${OMNI_SUBOP_ROOT}/lib/libomni_subop.so" "${OMNI_HOME}/lib/"
+        echo "-- Deployed libomni_subop.so to ${OMNI_HOME}/lib/"
+    else
+        echo "ERROR: OMNI_SUBOP_ROOT/lib/libomni_subop.so not found — build and install OmniSubOperator first" >&2
+        exit 1
+    fi
+fi
 
 OMNI_BUILD_INFO="$OMNI_HOME/lib/omni-build-info.properties"
 {

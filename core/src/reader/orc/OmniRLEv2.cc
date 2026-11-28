@@ -202,6 +202,15 @@ namespace omniruntime::reader {
 
     template<typename T>
     void OmniRleDecoderV2::next(T *data, uint64_t numValues, uint64_t *nulls) {
+#ifdef OMNI_SUBOP_ENABLED
+        /* OmniSubOperator rlev2 seam (nextBatch-skipPending): the kernel
+         * owns the stream from the first call until the next seek (run-
+         * boundary sticky, design D4); nulls are peeled here (bit set =
+         * null, no stream value, output untouched) and the values are
+         * scattered into the caller's (possibly narrower) T output. */
+        subopNext<T>(data, numValues, nulls);
+        return;
+#endif
         uint64_t nRead = 0;
 
         while (nRead < numValues) {
@@ -961,4 +970,59 @@ namespace omniruntime::reader {
 
         return nRead;
     }
+
+#ifdef OMNI_SUBOP_ENABLED
+    /* ---- OmniSubOperator rlev2 seam (nextBatch-skipPending) ---- */
+
+    void OmniRleDecoderV2::subopEnsureInit() {
+        if (!omniSubOpNeedsInit(bufferStart, bufferEnd)) {
+            return; /* initialized and no seek since the last kernel call */
+        }
+        /* First use after construction, or after seek (both leave the
+         * engine window null): (re)initialize the kernel state at the
+         * resulting run boundary. The run scratch (literals /
+         * unpackedPatch) is sized once to the largest run (512 values)
+         * plus the patch list, so its backing pointers stay stable. */
+        static constexpr uint32_t kSubopScratch = 512 + 31;
+        if (literals.size() < kSubopScratch) {
+            literals.resize(kSubopScratch);
+        }
+        if (unpackedPatch.size() < kSubopScratch) {
+            unpackedPatch.resize(kSubopScratch);
+        }
+        auto refill = [this](const void **ptr, int32_t *len) -> bool {
+            return inputStream->Next(ptr, len);
+        };
+        omni_subop::omniruntime_adapter::rlev2InitState(
+            subopState_.st,
+            isSigned,
+            literals.data(),
+            unpackedPatch.data(),
+            kSubopScratch,
+            refill);
+        subopState_.initialized = true;
+    }
+
+    template <typename T>
+    void OmniRleDecoderV2::subopNext(T *data, uint64_t numValues, uint64_t *nulls) {
+        auto refill = [this](const void **ptr, int32_t *len) -> bool {
+            return inputStream->Next(ptr, len);
+        };
+        subopEnsureInit();
+        omni_subop::omniruntime_adapter::rlev2NextSegment<T>(
+            subopState_, data, numValues, nulls, refill);
+    }
+
+    void OmniRleDecoderV2::skip(uint64_t numValues) {
+        /* Encoding-aware skip through the shared kernel (blueprint #61
+         * semantics); same contract as the base implementation: skip
+         * numValues values (callers convert rows to non-null counts). */
+        auto refill = [this](const void **ptr, int32_t *len) -> bool {
+            return inputStream->Next(ptr, len);
+        };
+        subopEnsureInit();
+        omni_subop::omniruntime_adapter::rlev2SkipSegment(
+            subopState_, numValues, refill);
+    }
+#endif
 }

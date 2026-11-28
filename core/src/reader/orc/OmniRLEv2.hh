@@ -23,6 +23,12 @@
 #include "orc/RLEV2Util.hh"
 #include <vector/vector_common.h>
 
+#ifdef OMNI_SUBOP_ENABLED
+/* OmniSubOperator rlev2 micro-operator seam: compiles to nothing when the
+ * macro is off (baseline products unchanged). */
+#include "omni_subop_reader_seam.h"
+#endif
+
 namespace omniruntime::reader {
 
     std::unique_ptr<omniruntime::vec::BaseVector> makeFixedLengthVector(uint64_t numValues,
@@ -103,6 +109,25 @@ namespace omniruntime::reader {
         void unrolledUnpack64(int64_t *data, uint64_t offset, uint64_t len);
 
         void plainUnpackLongs(int64_t *data, uint64_t offset, uint64_t len, uint64_t fbs);
+
+#ifdef OMNI_SUBOP_ENABLED
+        /* ---- OmniSubOperator rlev2 seam (nextBatch-skipPending) ---- */
+
+        /* Encoding-aware skip override: replaces the base class
+         * decode-and-discard with the shared kernel. */
+        void skip(uint64_t numValues) override;
+
+        /* (Re)initializes the kernel state at a run boundary: on first use
+         * and after every seek (both leave the engine window null). */
+        void subopEnsureInit();
+
+        template <typename T>
+        void subopNext(T *data, uint64_t numValues, uint64_t *nulls);
+
+        /* Kernel state + output scratch, persistent across calls so the
+         * stream stays sticky (run-boundary handoff only, design D4). */
+        omni_subop::omniruntime_adapter::Rlev2SubOpState subopState_;
+#endif
     };
 }
 
