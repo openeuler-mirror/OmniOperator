@@ -993,6 +993,9 @@ namespace omniruntime::reader {
         auto refill = [this](const void **ptr, int32_t *len) -> bool {
             return inputStream->Next(ptr, len);
         };
+        subopState_.st = OmniSubOpRlev2State();
+        subopState_.outScratch.clear();
+        subopState_.initialized = false;
         omni_subop::omniruntime_adapter::rlev2InitState(
             subopState_.st,
             isSigned,
@@ -1001,6 +1004,12 @@ namespace omniruntime::reader {
             kSubopScratch,
             refill);
         subopState_.initialized = true;
+        /* Mirror the kernel window into the engine members so
+         * subopEnsureInit does not re-initialize on every call (the
+         * adapter manages its own window; the base class seekToRowGroup
+         * nulls these to signal the next re-init). */
+        bufferStart = reinterpret_cast<const char*>(subopState_.st.buf_start);
+        bufferEnd = reinterpret_cast<const char*>(subopState_.st.buf_end);
     }
 
     template <typename T>
