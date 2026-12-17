@@ -6,7 +6,7 @@
  * OmniSubOperator C ABI headers; every other file sees only the
  * declarations in omni_subop_hash_hook.h. Compiled into the operator
  * library, which links libomni_subop (CMake: OMNI_SUBOP_ENABLED +
- * OMNI_SUBOP_ROOT).
+ * find_package(omni_suboperator) via CMAKE_PREFIX_PATH).
  */
 
 #include "operator/hashmap/omni_subop_hash_hook.h"
