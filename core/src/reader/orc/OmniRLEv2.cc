@@ -974,12 +974,20 @@ namespace omniruntime::reader {
 #ifdef OMNI_SUBOP_ENABLED
     /* ---- OmniSubOperator rlev2 seam (nextBatch-skipPending) ---- */
 
+    void OmniRleDecoderV2::seek(::orc::PositionProvider& location) {
+        ::orc::RleDecoderV2::seek(location);
+        /* The kernel state is stream-sticky across calls; a seek moved the
+         * underlying stream to a new row group, so the state must be
+         * re-initialized at the new position. */
+        omniSubOpSeeked_ = true;
+    }
+
     void OmniRleDecoderV2::subopEnsureInit() {
-        if (!omniSubOpNeedsInit(bufferStart, bufferEnd)) {
-            return; /* initialized and no seek since the last kernel call */
+        if (!omniSubOpSeeked_) {
+            return; /* kernel state valid and no seek since the last call */
         }
-        /* First use after construction, or after seek (both leave the
-         * engine window null): (re)initialize the kernel state at the
+        /* First use after construction, or after seek (both set
+         * omniSubOpSeeked_): (re)initialize the kernel state at the
          * resulting run boundary. The run scratch (literals /
          * unpackedPatch) is sized once to the largest run (512 values)
          * plus the patch list, so its backing pointers stay stable. */
@@ -1004,12 +1012,7 @@ namespace omniruntime::reader {
             kSubopScratch,
             refill);
         subopState_.initialized = true;
-        /* Mirror the kernel window into the engine members so
-         * subopEnsureInit does not re-initialize on every call (the
-         * adapter manages its own window; the base class seekToRowGroup
-         * nulls these to signal the next re-init). */
-        bufferStart = reinterpret_cast<const char*>(subopState_.st.buf_start);
-        bufferEnd = reinterpret_cast<const char*>(subopState_.st.buf_end);
+        omniSubOpSeeked_ = false;
     }
 
     template <typename T>

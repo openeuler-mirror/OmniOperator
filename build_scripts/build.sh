@@ -89,6 +89,9 @@ else
       elif [ "$i" == '--enable-taper' ]; then
           echo "-- ENABLE TAPER"
           OPTIONS+=" -DTAPER=ON"
+      elif [ "$i" == '--enable-subop' ]; then
+          echo "-- ENABLE OMNI_SUBOP"
+          OPTIONS+=" -DOMNI_SUBOP_ENABLED=ON"
       else
           exit_with_message_and_print_help "ERROR: Invalid option: $i"
       fi
@@ -97,29 +100,21 @@ else
 fi
 echo "-- Exclude Batch Functions"
 OPTIONS+=" -DEXCLUDE_BATCH_FUNCTIONS=ON"
-
-# OmniSubOperator micro-operators (rlev2 nextBatch-skipPending):
-# opt-in via environment — export OMNI_SUBOP_ENABLED=ON and
-# OMNI_SUBOP_ROOT=<OmniSubOperator install prefix> before invoking.
-# Unset or any value other than ON = completely native build
-# (identical to upstream behavior).
-if [ "${OMNI_SUBOP_ENABLED}" = "ON" ]; then
-    echo "-- ENABLE OmniSubOperator (OMNI_SUBOP_ROOT=${OMNI_SUBOP_ROOT:-<unset>})"
-    if [ -n "${OMNI_SUBOP_ROOT}" ]; then
-        # OPTIONS is word-split at the cmake invocation below; embedded
-        # quoting would be dropped, so reject paths with whitespace up
-        # front instead of producing broken cmake arguments.
-        if [ "${OMNI_SUBOP_ROOT#* }" != "${OMNI_SUBOP_ROOT}" ]; then
-            echo "ERROR: OMNI_SUBOP_ROOT contains whitespace: ${OMNI_SUBOP_ROOT}" >&2
-            exit 1
-        fi
-        OPTIONS+=" -DOMNI_SUBOP_ENABLED=ON"
-        OPTIONS+=" -DOMNI_SUBOP_ROOT=${OMNI_SUBOP_ROOT}"
-    else
-        # Enabled without a root: CMake's own FATAL_ERROR explains the
-        # missing prefix; do not silently build with an undefined root.
-        OPTIONS+=" -DOMNI_SUBOP_ENABLED=ON"
-    fi
+OPTIONS+=" -DCMAKE_EXPORT_COMPILE_COMMANDS=ON"
+if [ -n "${OMNI_SUBOP_ENABLED:-}" ]; then
+  OPTIONS+=" -DOMNI_SUBOP_ENABLED=${OMNI_SUBOP_ENABLED}"
+fi
+if [ -n "${OMNI_SUBOP_ROOT:-}" ]; then
+  OPTIONS+=" -DOMNI_SUBOP_ROOT=${OMNI_SUBOP_ROOT}"
+fi
+if [ -n "${OMNI_BUILD_MD5_SUBOP_SMOKE:-}" ]; then
+  OPTIONS+=" -DOMNI_BUILD_MD5_SUBOP_SMOKE=${OMNI_BUILD_MD5_SUBOP_SMOKE}"
+fi
+if [ -n "${CMAKE_PREFIX_PATH:-}" ]; then
+  OPTIONS+=" -DCMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH}"
+fi
+if [ -n "${OMNI_SUBOP_CMAKE_DIR:-}" ]; then
+  OPTIONS+=" -Domni_suboperator_DIR=${OMNI_SUBOP_CMAKE_DIR}"
 fi
 print_gcc_lib
 
@@ -135,7 +130,7 @@ cmake --install $CWD/build
 # libomni_subop.so and Spark resolves native libs via
 # LD_LIBRARY_PATH=$OMNI_HOME/lib, so it must live in OMNI_HOME/lib.
 # (env_check's cleanups only touch libboostkit*.so, this file survives.)
-if [ -n "${OMNI_SUBOP_ENABLED}" ]; then
+if [ "${OMNI_SUBOP_ENABLED}" = "ON" ]; then
     if [ -f "${OMNI_SUBOP_ROOT}/lib/libomni_subop.so" ]; then
         \cp -f "${OMNI_SUBOP_ROOT}/lib/libomni_subop.so" "${OMNI_HOME}/lib/"
         echo "-- Deployed libomni_subop.so to ${OMNI_HOME}/lib/"

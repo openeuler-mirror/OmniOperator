@@ -117,8 +117,19 @@ namespace omniruntime::reader {
          * decode-and-discard with the shared kernel. */
         void skip(uint64_t numValues) override;
 
+        /* Explicit seek override: calls the base class and then flags the
+         * kernel state for re-initialization at the new row-group boundary.
+         * This decouples the re-init trigger from the base class's internal
+         * buffer management (the previous "both pointers null" heuristic
+         * relied on the base seek implementation clearing them). */
+        void seek(::orc::PositionProvider& location) override;
+
+        /* Set by construction (first-use init) and by the seekToRowGroup
+         * override above; cleared by subopEnsureInit. */
+        bool omniSubOpSeeked_ = true;
+
         /* (Re)initializes the kernel state at a run boundary: on first use
-         * and after every seek (both leave the engine window null). */
+         * and after every seek (both set omniSubOpSeeked_). */
         void subopEnsureInit();
 
         template <typename T>

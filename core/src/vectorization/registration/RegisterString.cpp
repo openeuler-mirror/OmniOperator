@@ -15,9 +15,21 @@
 #include "../functions/ConcatFunction.h"
 #include "../functions/ReverseFunction.h"
 #include "../functions/ParseUrl.h"
+#if defined(OMNI_SUBOP_ENABLED)
 #include "../functions/FusedMd5ConcatWsFunction.h"
-#ifdef OMNI_HAVE_ISAL_CRYPTO_MD5
 #include "../functions/Md5VectorFunction.h"
+
+/* The MD5 micro-operator's kernel header is only present in an
+ * OmniSubOperator install that includes the MD5 SubOp PR; guard so a
+ * rlev2-only or keyHasher-only install builds the non-MD5 string
+ * functions without the MD5 registrations. */
+#if __has_include("kernel/md5_batch.h")
+#include "kernel/md5_batch.h"
+#include "util/debug.h"
+
+#include <atomic>
+#define OMNI_MD5_SUBOP_AVAILABLE
+#endif
 #endif
 #include "RegistrationHelpers.h"
 
@@ -307,15 +319,25 @@ void RegisterStringFunctions(const std::string &prefix)
 
     RegisterFunction<Sha1HexStringFunction, std::string, std::string_view>(prefix + "sha1", {OMNI_VARBINARY}, OMNI_VARCHAR);
     RegisterFunction<Sha2HexStringFunction, std::string, std::string_view, int32_t>(prefix + "sha2", {OMNI_VARBINARY, OMNI_INT}, OMNI_VARCHAR);
-#ifdef OMNI_HAVE_ISAL_CRYPTO_MD5
+#if defined(OMNI_SUBOP_ENABLED) && defined(OMNI_MD5_SUBOP_AVAILABLE)
+    // A scalar-only SubOp package would otherwise be indistinguishable from an
+    // ISA-L one until a profile shows the wrong frames. Say it once per process.
+    static std::atomic<bool> md5CapabilityLogged{false};
+    if (!md5CapabilityLogged.exchange(true, std::memory_order_acq_rel)) {
+        LogInfo(
+            "OmniSubOperator MD5: %s",
+            omni_subop_md5_isal_enabled()
+                ? "ISA-L multi-buffer enabled"
+                : "scalar-only (no ISA-L)");
+    }
     VectorFunction::RegisterVectorFunctionFactory(
         prefix + "Md5", {OMNI_VARBINARY}, OMNI_VARCHAR, MakeMd5VectorFunction);
+    VectorFunction::RegisterVectorFunctionFactory(
+        FusedMd5ConcatWsSignatures(prefix + "FusedMd5ConcatWs"), MakeFusedMd5ConcatWsFunction);
 #else
     RegisterFunction<Md5Function, std::string, std::string_view>(
         prefix + "Md5", {OMNI_VARBINARY}, OMNI_VARCHAR);
 #endif
-    VectorFunction::RegisterVectorFunctionFactory(
-        FusedMd5ConcatWsSignatures(prefix + "FusedMd5ConcatWs"), MakeFusedMd5ConcatWsFunction);
     RegisterFunction<StaticInvokeVarcharTypeWriteSideCheckFunction, std::string, std::string_view, int32_t>(prefix + "StaticInvokeVarcharTypeWriteSideCheck", {OMNI_VARCHAR, OMNI_INT}, OMNI_VARCHAR);
     RegisterFunction<StaticInvokeCharTypeWriteSideCheckFunction, std::string, std::string_view, int32_t>(prefix + "StaticInvokeCharTypeWriteSideCheck", {OMNI_VARCHAR, OMNI_INT}, OMNI_VARCHAR);
     RegisterFunction<StaticInvokeCharReadPaddingFunction, std::string, std::string_view, int32_t>(prefix + "StaticInvokeCharReadPadding", {OMNI_VARCHAR, OMNI_INT}, OMNI_VARCHAR);

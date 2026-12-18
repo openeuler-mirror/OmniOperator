@@ -47,17 +47,14 @@ endif (CCACHE_FOUND)
 find_package(re2 REQUIRED)
 find_package(fmt REQUIRED)
 
-option(SVEHT "Enable SVE32 vectorized join hash tables" ON)
-option(OMNI_SVEHT32_HASH_AGG "Enable SVE32 vectorized hash table-based hash aggregation" ON)
-option(SVEHTMISSES "Enable SVE hash aggregation miss optimization" ON)
-message(STATUS "Option Enable SVEHT: ${SVEHT}")
-message(STATUS "Option Enable OMNI_SVEHT32_HASH_AGG: ${OMNI_SVEHT32_HASH_AGG}")
-message(STATUS "Option Enable SVEHTMISSES: ${SVEHTMISSES}")
-
 option(OMNI_SUBOP_ENABLED "Enable OmniSubOperator micro-operators" OFF)
-message(STATUS "Option Enable OMNI_SUBOP: ${OMNI_SUBOP_ENABLED}")
-
-if (OMNI_SUBOP_ENABLED)
+option(OMNI_BUILD_MD5_SUBOP_SMOKE "Build focused MD5 SubOp runtime smoke" OFF)
+option(
+    OMNI_REQUIRE_SUBOP_ISAL_MD5
+    "Fail configure when OMNI_SUBOP_ENABLED=ON but the SubOp package carries no ISA-L MD5"
+    OFF)
+message(STATUS "Option Enable OmniSubOperator: ${OMNI_SUBOP_ENABLED}")
+if(OMNI_SUBOP_ENABLED)
     add_definitions(-DOMNI_SUBOP_ENABLED)
     # OmniSubOperator micro-operators (rlev2 nextBatch-skipPending):
     # consumed as a prebuilt install — build & install the OmniSubOperator
@@ -69,11 +66,36 @@ if (OMNI_SUBOP_ENABLED)
     if (NOT EXISTS "${OMNI_SUBOP_ROOT}/lib/libomni_subop.so")
         message(FATAL_ERROR "${OMNI_SUBOP_ROOT}/lib/libomni_subop.so not found — build and install OmniSubOperator first (./build.sh)")
     endif ()
+    # The seam header (omni_subop_reader_seam.h) includes the adapter header
+    # from the install; fail at configure time, not at compile time.
+    if (NOT EXISTS "${OMNI_SUBOP_ROOT}/include/adapters/omniruntime/Rlev2Batch.h")
+        message(FATAL_ERROR "${OMNI_SUBOP_ROOT}/include/adapters/omniruntime/Rlev2Batch.h not found — install OmniSubOperator first (./build.sh)")
+    endif ()
     add_library(omni_subop SHARED IMPORTED GLOBAL)
     set_target_properties(omni_subop PROPERTIES
         IMPORTED_LOCATION "${OMNI_SUBOP_ROOT}/lib/libomni_subop.so"
         INTERFACE_INCLUDE_DIRECTORIES "${OMNI_SUBOP_ROOT}/include")
-endif ()
+    # The MD5 PR's vectorization links to the namespaced alias; provide it.
+    add_library(omni_subop::omni_subop ALIAS omni_subop)
+    if(OMNI_REQUIRE_SUBOP_ISAL_MD5 AND NOT OMNI_SUBOP_ISAL_CRYPTO_ENABLED)
+        # Opt-in and OFF by default; meaningful only when the OmniSubOperator
+        # install reports OMNI_SUBOP_ISAL_CRYPTO_ENABLED.
+        message(
+            FATAL_ERROR
+                "OMNI_REQUIRE_SUBOP_ISAL_MD5=ON but the installed "
+                "omni_suboperator package reports OMNI_SUBOP_ISAL_CRYPTO_ENABLED=OFF. "
+                "Rebuild and reinstall OmniSubOperator with "
+                "-DOMNI_SUBOP_ENABLE_ISAL_CRYPTO_MD5=ON, or configure this build with "
+                "-DOMNI_REQUIRE_SUBOP_ISAL_MD5=OFF to accept a scalar MD5 path.")
+    endif()
+endif()
+
+option(SVEHT "Enable SVE32 vectorized join hash tables" ON)
+option(OMNI_SVEHT32_HASH_AGG "Enable SVE32 vectorized hash table-based hash aggregation" ON)
+option(SVEHTMISSES "Enable SVE hash aggregation miss optimization" ON)
+message(STATUS "Option Enable SVEHT: ${SVEHT}")
+message(STATUS "Option Enable OMNI_SVEHT32_HASH_AGG: ${OMNI_SVEHT32_HASH_AGG}")
+message(STATUS "Option Enable SVEHTMISSES: ${SVEHTMISSES}")
 
 set(IS_COVERAGE_BUILD FALSE)
 if (DEFINED COVERAGE AND COVERAGE STREQUAL "ON")
