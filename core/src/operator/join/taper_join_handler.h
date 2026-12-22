@@ -20,6 +20,9 @@
 // serialized/multi-column join path entry points + coverage decision.
 #include "operator/hashmap/omni_subop_hash_hook.h"
 #endif
+#ifdef OMNI_SUBOP_TAPER_HASHJOIN
+#include "adapters/omniruntime/TaperHashTable.h"
+#endif
 #include "operator/hashmap/vector_marshaller.h"
 #ifdef __ARM_FEATURE_SVE
 #include <arm_sve.h>
@@ -31,6 +34,14 @@
 
 namespace omniruntime {
 namespace op {
+
+#ifdef OMNI_SUBOP_TAPER_HASHJOIN
+template <typename Key, bool KeyScattered>
+using TaperJoinHashTable = ::omni::subop::omniruntime::TaperHashTable<Key, KeyScattered>;
+#else
+template <typename Key, bool KeyScattered>
+using TaperJoinHashTable = TaperFlatHashTable<Key, KeyScattered>;
+#endif
 
 namespace {
 static constexpr uint32_t ROW_PTR_SIZE = 6;
@@ -337,7 +348,7 @@ template <typename KeyType, bool NeedVisited>
 class TaperJoinFixedHandler {
 public:
     using Key = KeyType;
-    using HashTable = TaperFlatHashTable<KeyType, false>;
+    using HashTable = TaperJoinHashTable<KeyType, false>;
 
     // Size in bytes of the per-row payload stored past key + null data.
     // Layout: [next: 6-byte packed ptr][visited: uint8_t] (visited only when NeedVisited is true)
@@ -831,7 +842,7 @@ private:
 template <bool NeedVisited>
 class TaperJoinSerializedHandler {
 public:
-    using HashTable = TaperFlatHashTable<int64_t, true>;
+    using HashTable = TaperJoinHashTable<int64_t, true>;
 
     TaperJoinSerializedHandler() = default;
     TaperJoinSerializedHandler(mem::SimpleArenaAllocator& pool)
@@ -1545,7 +1556,7 @@ public:
         for (int32_t i = 0; i < workingUpdateCount_; ++i) {
             uint32_t ki = workingUpdateIndices_[i];
             table_->Probe(keys[ki],
-                [&](const int64_t&, TaperHashTableChunk& chunk, uint8_t slot) {
+                [&](const int64_t&, auto& chunk, uint8_t slot) {
                     auto* row = GetRowPtr(table_->GetChunkValue(chunk, slot).buf);
                     return CompareRowWithProbeDecoded(row, probeHashColCount, probePositions[ki]);
                 },
@@ -1609,7 +1620,7 @@ public:
             int32_t rowIdx = workingUpdateIndices_[i];
             table_->Emplace(
                 keys[rowIdx],
-                [&](const int64_t&, TaperHashTableChunk& chunk, uint8_t slot) {
+                [&](const int64_t&, auto& chunk, uint8_t slot) {
                     auto* existingRow = GetRowPtr(table_->GetChunkValue(chunk, slot).buf);
                     return CompareKeys(existingRow, rows[rowIdx]);
                 },
