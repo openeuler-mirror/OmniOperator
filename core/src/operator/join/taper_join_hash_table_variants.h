@@ -48,7 +48,7 @@ enum class HashTableImplementationType {
     SVE_HASH_TABLE32
 };
 
-// --- Pre-decoded hash column access (FindBatch ser branch) -----------------
+// --- Pre-decoded hash column access (FindBatch serialized branch) ------------
 // Layout/encoding dispatch hoisted out of the per-row loop: each column is
 // unwrapped once into SerHashColMeta + a typed hasher; the row loop just
 // calls hasher(colMeta[k], pos) with zero layout dispatch.
@@ -146,8 +146,9 @@ static ALWAYS_INLINE void TaperPackColumn(KeyT* packedBuf, int32_t probeStart, i
     }
 }
 
-// Fixed-width column metadata setup for FindBatch ser branch: layout and width
-// resolved via template instantiation, sets flatPtr, constBuf, ids, and hasher.
+// Fixed-width column metadata setup for FindBatch serialized branch: layout
+// and width resolved via template instantiation, sets flatPtr, constBuf, ids,
+// and hasher.
 template <typename T>
 static ALWAYS_INLINE void SetupSerHashFixedCol(SerHashColMeta& m, const vec::DecodedVector& dv, vec::DVecLayout layout) {
     m.flatPtr = dv.template FlatValues<T>();

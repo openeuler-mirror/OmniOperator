@@ -2094,11 +2094,11 @@ public:
                     }
                 } else {
                     int32_t colSize = keyTypeSizes[colIdx];
-                    auto resSize = sizeof(uint8_t) + colSize;
-                    auto* pos = table->Pool().AllocateContinue(resSize, reinterpret_cast<const uint8_t*&>(key.data));
+                    auto cellSize = sizeof(uint8_t) + colSize;
+                    auto* pos = table->Pool().AllocateContinue(cellSize, reinterpret_cast<const uint8_t*&>(key.data));
                     *pos = static_cast<uint8_t>(colSize);
                     memcpy(pos + sizeof(uint8_t), reinterpret_cast<char*>(row) + offset, colSize);
-                    key.size += resSize;
+                    key.size += cellSize;
                 }
             }
 

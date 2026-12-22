@@ -1205,7 +1205,7 @@ void SetArrayVector(VectorBatch *vecBatch, DataTypePtr elementType, int32_t rowC
             elementVector = std::shared_ptr<BaseVector>(VectorHelper::CreateComplexVector(elementType.get(), 0));
             break;
         default:
-            throw omniruntime::exception::OmniException("Set ArrayVector error, unsupport element type:", std::to_string(elemTypeId));
+            throw omniruntime::exception::OmniException("Set ArrayVector error, unsupported element type:", std::to_string(elemTypeId));
     }
 
     auto arrayVector = new ArrayVector(rowCount, elementVector);
