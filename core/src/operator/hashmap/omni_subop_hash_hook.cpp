@@ -13,8 +13,8 @@
 
 #ifdef OMNI_SUBOP_ENABLED
 
-#include <limits>
 #include <string.h>
+#include <limits>
 
 #include "kernel/common/keyhasher/hash_keys_batch.h" /* OmniSubOperator kernel C ABI */
 #include "util/compiler_util.h"
@@ -64,9 +64,8 @@ inline bool FixedKeyBatchHashImpl(const T* keys, uint32_t numRows, uint64_t* out
 }
 
 /* Shared body: prepared KeyColumn[] -> kernel call. */
-inline bool KeyColumnsHashImpl(const OmniSubOpKeyColumn* columns, int32_t numKeys,
-                               int32_t numRows, OmniSubOpCombine combine,
-                               uint64_t* outHashes)
+inline bool KeyColumnsHashImpl(const OmniSubOpKeyColumn* columns, int32_t numKeys, int32_t numRows,
+                               OmniSubOpCombine combine, uint64_t* outHashes)
 {
     /* numRows is int32_t, so the old `numRows > INT32_MAX` guard here was
      * dead code. The caller-facing contract is preserved by OMNI_CHECKing
@@ -107,42 +106,31 @@ bool SerKeySchemaCovered(const std::vector<int32_t>& keyTypeIds)
     return ::omni_subop::omniruntime_adapter::IsCoveredSerKeySchema(keyTypeIds);
 }
 
-bool SerKeyBatchHash(const omniruntime::vec::DecodedVector* decodedCols,
-                     const std::vector<int32_t>& keyTypeIds,
-                     int32_t rowBegin,
-                     int32_t numRows,
-                     uint64_t* outHashes)
+bool SerKeyBatchHash(const omniruntime::vec::DecodedVector* decodedCols, const std::vector<int32_t>& keyTypeIds,
+                     int32_t rowBegin, int32_t numRows, uint64_t* outHashes)
 {
     /* global qualification — see SerKeySchemaCovered */
     using namespace ::omni_subop::omniruntime_adapter;
     /* keyTypeIds.size() is size_t; the real truncation risk is here, not
      * in the (int32_t) numRows guard removed above. PR #917 review #6. */
-    if (UNLIKELY(keyTypeIds.size() >
-                 static_cast<size_t>(std::numeric_limits<int32_t>::max()))) {
+    if (UNLIKELY(keyTypeIds.size() > static_cast<size_t>(std::numeric_limits<int32_t>::max()))) {
         return false;
     }
     SerKeyScratch scratch;
-    OmniSubOpCombine combine = FillSerKeyColumns(decodedCols, keyTypeIds,
-                                                 rowBegin, numRows, scratch);
-    return KeyColumnsHashImpl(scratch.columns.data(),
-                              static_cast<int32_t>(keyTypeIds.size()),
-                              numRows, combine, outHashes);
+    OmniSubOpCombine combine = FillSerKeyColumns(decodedCols, keyTypeIds, rowBegin, numRows, scratch);
+    return KeyColumnsHashImpl(scratch.columns.data(), static_cast<int32_t>(keyTypeIds.size()), numRows, combine,
+                              outHashes);
 }
 
-bool SerKeyBatchHashFromRows(char* const* rows,
-                             int32_t numRows,
-                             const omniruntime::op::RowContainer* rowContainer,
-                             const std::vector<int32_t>& keyColIndices,
-                             const std::vector<int32_t>& keyTypeIds,
-                             const std::function<std::string_view(int32_t, int32_t)>& varcharAt,
-                             uint64_t* outHashes)
+bool SerKeyBatchHashFromRows(char* const* rows, int32_t numRows, const omniruntime::op::RowContainer* rowContainer,
+                             const std::vector<int32_t>& keyColIndices, const std::vector<int32_t>& keyTypeIds,
+                             const std::function<std::string_view(int32_t, int32_t)>& varcharAt, uint64_t* outHashes)
 {
     /* global qualification — see SerKeySchemaCovered */
     using namespace ::omni_subop::omniruntime_adapter;
     /* Same size_t -> int32_t truncation guard as SerKeyBatchHash
      * (PR #917 review #6). */
-    if (UNLIKELY(keyTypeIds.size() >
-                 static_cast<size_t>(std::numeric_limits<int32_t>::max()))) {
+    if (UNLIKELY(keyTypeIds.size() > static_cast<size_t>(std::numeric_limits<int32_t>::max()))) {
         return false;
     }
     SerKeyScratch scratch;
@@ -153,15 +141,13 @@ bool SerKeyBatchHashFromRows(char* const* rows,
     };
     auto fixedValueAt = [&](int32_t col, int32_t row, void* dst) -> void {
         auto column = rowContainer->ColumnAt(keyColIndices[col]);
-        memcpy(dst, rows[row] + column.Offset(),
-               static_cast<size_t>(FixedElementSize(keyTypeIds[col])));
+        memcpy(dst, rows[row] + column.Offset(), static_cast<size_t>(FixedElementSize(keyTypeIds[col])));
     };
 
-    OmniSubOpCombine combine = FillSerKeyColumnsFromRows(
-        numRows, keyTypeIds, scratch, isNullAt, fixedValueAt, varcharAt);
-    return KeyColumnsHashImpl(scratch.columns.data(),
-                              static_cast<int32_t>(keyTypeIds.size()),
-                              numRows, combine, outHashes);
+    OmniSubOpCombine combine =
+        FillSerKeyColumnsFromRows(numRows, keyTypeIds, scratch, isNullAt, fixedValueAt, varcharAt);
+    return KeyColumnsHashImpl(scratch.columns.data(), static_cast<int32_t>(keyTypeIds.size()), numRows, combine,
+                              outHashes);
 }
 
 } /* namespace omni_subop */

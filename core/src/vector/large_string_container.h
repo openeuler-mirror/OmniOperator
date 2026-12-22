@@ -44,7 +44,10 @@ public:
      * result index so later FillSlots() calls from SetValue/SetNull see a
      * consistent cursor and do not overwrite the written offsets chain.
      */
-    ALWAYS_INLINE void SetLastOffsetPosition(int32_t index) { lastOffsetPosition = index; }
+    ALWAYS_INLINE void SetLastOffsetPosition(int32_t index)
+    {
+        lastOffsetPosition = index;
+    }
 
     size_t GetCapacityInBytes();
 

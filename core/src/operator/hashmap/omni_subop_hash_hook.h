@@ -41,7 +41,7 @@ class DecodedVector;
 namespace op {
 class RowContainer;
 }
-}
+} // namespace omniruntime
 
 namespace omniruntime {
 namespace op {
@@ -76,11 +76,8 @@ bool SerKeySchemaCovered(const std::vector<int32_t>& keyTypeIds);
  * by construction. The caller has already decided coverage; failure is
  * FATAL (§7).
  */
-bool SerKeyBatchHash(const omniruntime::vec::DecodedVector* decodedCols,
-                     const std::vector<int32_t>& keyTypeIds,
-                     int32_t rowBegin,
-                     int32_t numRows,
-                     uint64_t* outHashes);
+bool SerKeyBatchHash(const omniruntime::vec::DecodedVector* decodedCols, const std::vector<int32_t>& keyTypeIds,
+                     int32_t rowBegin, int32_t numRows, uint64_t* outHashes);
 
 /*
  * Serialized/multi-column path, build side: batch hash over key columns
@@ -90,13 +87,9 @@ bool SerKeyBatchHash(const omniruntime::vec::DecodedVector* decodedCols,
  * (colIdx indexes keyTypeIds; rowIdx indexes rows).
  * Failure is FATAL (§7).
  */
-bool SerKeyBatchHashFromRows(char* const* rows,
-                             int32_t numRows,
-                             const omniruntime::op::RowContainer* rowContainer,
-                             const std::vector<int32_t>& keyColIndices,
-                             const std::vector<int32_t>& keyTypeIds,
-                             const std::function<std::string_view(int32_t, int32_t)>& varcharAt,
-                             uint64_t* outHashes);
+bool SerKeyBatchHashFromRows(char* const* rows, int32_t numRows, const omniruntime::op::RowContainer* rowContainer,
+                             const std::vector<int32_t>& keyColIndices, const std::vector<int32_t>& keyTypeIds,
+                             const std::function<std::string_view(int32_t, int32_t)>& varcharAt, uint64_t* outHashes);
 
 } /* namespace omni_subop */
 } /* namespace op */
