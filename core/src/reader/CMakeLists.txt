@@ -10,7 +10,7 @@ find_package(Protobuf REQUIRED)
 if (PROTOBUF_FOUND)
     message(STATUS "protobuf library found")
 else ()
-    message(FATAL_ERROR "protobuf library is needed but cant be found")
+    message(FATAL_ERROR "protobuf library is needed but can't be found")
 endif ()
 
 include_directories(${Protobuf_INCLUDE_DIRS})
