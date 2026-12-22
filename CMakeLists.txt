@@ -59,7 +59,7 @@ if(OMNI_SUBOP_ENABLED)
     # OmniSubOperator micro-operators (rlev2 nextBatch-skipPending):
     # consumed as a prebuilt install — build & install the OmniSubOperator
     # repo first (./build.sh: cmake && make && ctest && install).
-    set(OMNI_SUBOP_ROOT "" CACHE PATH "OmniSubOperator install prefix (lib/libomni_subop.so + include/)")
+    # OMNI_SUBOP_ROOT is declared above (shared with the Taper options).
     if (NOT OMNI_SUBOP_ROOT)
         message(FATAL_ERROR "OMNI_SUBOP_ENABLED=ON requires OMNI_SUBOP_ROOT=<OmniSubOperator install prefix>")
     endif ()
@@ -153,6 +153,27 @@ message(STATUS "Option Enable TAPER: ${TAPER}")
 if (TAPER)
     # OMNI_USE_TAPER_JOIN: use taper hash table for join
     add_definitions(-DOMNI_USE_TAPER_JOIN)
+endif ()
+
+# OmniSubOperator install prefix (shared by the unified OMNI_SUBOP block above
+# and the Taper-specific options below).
+set(OMNI_SUBOP_ROOT "" CACHE PATH "OmniSubOperator source tree or install prefix")
+
+option(OMNI_SUBOP_TAPER_HASHAGG "Use OmniSubOperator Taper for HashAgg" OFF)
+option(OMNI_SUBOP_TAPER_HASHJOIN "Use OmniSubOperator Taper for HashJoin" OFF)
+if (OMNI_SUBOP_TAPER_HASHAGG OR OMNI_SUBOP_TAPER_HASHJOIN)
+    find_path(OMNI_SUBOP_TAPER_INCLUDE_DIR adapters/omniruntime/TaperHashTable.h
+        HINTS ${OMNI_SUBOP_ROOT} ${OMNI_SUBOP_ROOT}/src ${OMNI_SUBOP_ROOT}/include)
+    if (NOT OMNI_SUBOP_TAPER_INCLUDE_DIR)
+        message(FATAL_ERROR "Set OMNI_SUBOP_ROOT to the OmniSubOperator source tree or install prefix")
+    endif ()
+    include_directories(${OMNI_SUBOP_TAPER_INCLUDE_DIR})
+    if (OMNI_SUBOP_TAPER_HASHAGG)
+        add_definitions(-DOMNI_SUBOP_TAPER_HASHAGG)
+    endif ()
+    if (OMNI_SUBOP_TAPER_HASHJOIN)
+        add_definitions(-DOMNI_SUBOP_TAPER_HASHJOIN)
+    endif ()
 endif ()
 
 #-ffast-math
