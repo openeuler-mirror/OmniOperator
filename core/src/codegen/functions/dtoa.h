@@ -39,7 +39,7 @@ public:
 
     void Resize(int size)
     {
-        nWords = size;
+        length = size;
     }
 
     /**

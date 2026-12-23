@@ -297,7 +297,7 @@ int FDBigInteger::AddAndCmp(const FDBigInteger &x, const FDBigInteger &y)
             return -1;
         }
         // here sum.nWords == nWords
-        Unsigned64RightShift(top, 32);
+        top = Unsigned64RightShift(top, 32);
         long v = (data[nWords - 1] & LONG_MASK);
         if (v < top) {
             return -1;
@@ -918,8 +918,8 @@ void DoubleToString::Dtoa(int binExp, long fractBits, int nSignificantBits, bool
                 low = false;
             }
             while (!low && !high) {
-                b = 10 * (b % s);
                 q = b / s;
+                b = 10 * (b % s);
                 bool overflow = __builtin_mul_overflow(m, 10, &m);
                 if (!overflow) {
                     low = (b < m);
