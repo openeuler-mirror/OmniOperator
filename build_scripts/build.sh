@@ -104,6 +104,9 @@ OPTIONS+=" -DCMAKE_EXPORT_COMPILE_COMMANDS=ON"
 if [ -n "${OMNI_SUBOP_ENABLED:-}" ]; then
   OPTIONS+=" -DOMNI_SUBOP_ENABLED=${OMNI_SUBOP_ENABLED}"
 fi
+if [ -n "${OMNI_SUBOP_ROOT:-}" ]; then
+  OPTIONS+=" -DOMNI_SUBOP_ROOT=${OMNI_SUBOP_ROOT}"
+fi
 if [ -n "${OMNI_BUILD_MD5_SUBOP_SMOKE:-}" ]; then
   OPTIONS+=" -DOMNI_BUILD_MD5_SUBOP_SMOKE=${OMNI_BUILD_MD5_SUBOP_SMOKE}"
 fi
@@ -121,6 +124,21 @@ rm -rf $CWD/build/CMakeCache.txt && cmake -S $(cd $(dirname ${BASH_SOURCE[0]})/.
 cmake --build $CWD/build --clean-first $TARGETS -j $(test -z "${OMNI_COMPILER_THREAD_COUNT}" && echo $(nproc) || echo ${OMNI_COMPILER_THREAD_COUNT})
 # install requires root privilege
 cmake --install $CWD/build
+
+# OmniSubOperator: ship the micro-operator library next to the
+# native libs. The macro-ON operator library has a DT_NEEDED on
+# libomni_subop.so and Spark resolves native libs via
+# LD_LIBRARY_PATH=$OMNI_HOME/lib, so it must live in OMNI_HOME/lib.
+# (env_check's cleanups only touch libboostkit*.so, this file survives.)
+if [ "${OMNI_SUBOP_ENABLED}" = "ON" ]; then
+    if [ -f "${OMNI_SUBOP_ROOT}/lib/libomni_subop.so" ]; then
+        \cp -f "${OMNI_SUBOP_ROOT}/lib/libomni_subop.so" "${OMNI_HOME}/lib/"
+        echo "-- Deployed libomni_subop.so to ${OMNI_HOME}/lib/"
+    else
+        echo "ERROR: OMNI_SUBOP_ROOT/lib/libomni_subop.so not found — build and install OmniSubOperator first" >&2
+        exit 1
+    fi
+fi
 
 OMNI_BUILD_INFO="$OMNI_HOME/lib/omni-build-info.properties"
 {

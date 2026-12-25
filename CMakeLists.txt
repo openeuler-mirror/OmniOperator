@@ -56,11 +56,30 @@ option(
 message(STATUS "Option Enable OmniSubOperator: ${OMNI_SUBOP_ENABLED}")
 if(OMNI_SUBOP_ENABLED)
     add_definitions(-DOMNI_SUBOP_ENABLED)
-    find_package(omni_suboperator CONFIG REQUIRED)
+    # OmniSubOperator micro-operators (rlev2 nextBatch-skipPending):
+    # consumed as a prebuilt install — build & install the OmniSubOperator
+    # repo first (./build.sh: cmake && make && ctest && install).
+    # OMNI_SUBOP_ROOT is declared above (shared with the Taper options).
+    if (NOT OMNI_SUBOP_ROOT)
+        message(FATAL_ERROR "OMNI_SUBOP_ENABLED=ON requires OMNI_SUBOP_ROOT=<OmniSubOperator install prefix>")
+    endif ()
+    if (NOT EXISTS "${OMNI_SUBOP_ROOT}/lib/libomni_subop.so")
+        message(FATAL_ERROR "${OMNI_SUBOP_ROOT}/lib/libomni_subop.so not found — build and install OmniSubOperator first (./build.sh)")
+    endif ()
+    # The seam header (omni_subop_reader_seam.h) includes the adapter header
+    # from the install; fail at configure time, not at compile time.
+    if (NOT EXISTS "${OMNI_SUBOP_ROOT}/include/adapters/omniruntime/Rlev2Batch.h")
+        message(FATAL_ERROR "${OMNI_SUBOP_ROOT}/include/adapters/omniruntime/Rlev2Batch.h not found — install OmniSubOperator first (./build.sh)")
+    endif ()
+    add_library(omni_subop SHARED IMPORTED GLOBAL)
+    set_target_properties(omni_subop PROPERTIES
+        IMPORTED_LOCATION "${OMNI_SUBOP_ROOT}/lib/libomni_subop.so"
+        INTERFACE_INCLUDE_DIRECTORIES "${OMNI_SUBOP_ROOT}/include")
+    # The MD5 PR's vectorization links to the namespaced alias; provide it.
+    add_library(omni_subop::omni_subop ALIAS omni_subop)
     if(OMNI_REQUIRE_SUBOP_ISAL_MD5 AND NOT OMNI_SUBOP_ISAL_CRYPTO_ENABLED)
-        # The package is the only place that knows whether its MD5 kernel has
-        # the ISA-L path. Without this check a scalar-only deployment looks
-        # exactly like a working one until a profile shows the wrong frames.
+        # Opt-in and OFF by default; meaningful only when the OmniSubOperator
+        # install reports OMNI_SUBOP_ISAL_CRYPTO_ENABLED.
         message(
             FATAL_ERROR
                 "OMNI_REQUIRE_SUBOP_ISAL_MD5=ON but the installed "
@@ -136,16 +155,12 @@ if (TAPER)
     add_definitions(-DOMNI_USE_TAPER_JOIN)
 endif ()
 
-# OmniSubOperator micro-operator library integration (optional, off by default).
-option(OMNI_SUBOP_ENABLED "Enable OmniSubOperator micro-operators" OFF)
-message(STATUS "Option Enable OMNI_SUBOP: ${OMNI_SUBOP_ENABLED}")
-if (OMNI_SUBOP_ENABLED)
-    add_definitions(-DOMNI_SUBOP_ENABLED)
-endif ()
+# OmniSubOperator install prefix (shared by the unified OMNI_SUBOP block above
+# and the Taper-specific options below).
+set(OMNI_SUBOP_ROOT "" CACHE PATH "OmniSubOperator source tree or install prefix")
 
 option(OMNI_SUBOP_TAPER_HASHAGG "Use OmniSubOperator Taper for HashAgg" OFF)
 option(OMNI_SUBOP_TAPER_HASHJOIN "Use OmniSubOperator Taper for HashJoin" OFF)
-set(OMNI_SUBOP_ROOT "" CACHE PATH "OmniSubOperator source tree or install prefix")
 if (OMNI_SUBOP_TAPER_HASHAGG OR OMNI_SUBOP_TAPER_HASHJOIN)
     find_path(OMNI_SUBOP_TAPER_INCLUDE_DIR adapters/omniruntime/TaperHashTable.h
         HINTS ${OMNI_SUBOP_ROOT} ${OMNI_SUBOP_ROOT}/src ${OMNI_SUBOP_ROOT}/include)

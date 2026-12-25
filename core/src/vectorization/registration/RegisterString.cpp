@@ -5,32 +5,41 @@
 
 #include <string>
 #include <vector>
-#include "../functions/String.h"
-#include "../functions/SplitFunction.h"
 #include "../functions/Cast.h"
+#include "../functions/SplitFunction.h"
+#include "../functions/String.h"
 // #include "../functions/Switch.h"
-#include "../functions/RegexpExtract.h"
-#include "../functions/Like.h"
-#include "../functions/EqualStringFunction.h"
 #include "../functions/ConcatFunction.h"
-#include "../functions/ReverseFunction.h"
+#include "../functions/EqualStringFunction.h"
+#include "../functions/Like.h"
 #include "../functions/ParseUrl.h"
+#include "../functions/RegexpExtract.h"
+#include "../functions/ReverseFunction.h"
 #if defined(OMNI_SUBOP_ENABLED)
 #include "../functions/FusedMd5ConcatWsFunction.h"
 #include "../functions/Md5VectorFunction.h"
 
+/* The MD5 micro-operator's kernel header is only present in an
+ * OmniSubOperator install that includes the MD5 SubOp PR; guard so a
+ * rlev2-only or keyHasher-only install builds the non-MD5 string
+ * functions without the MD5 registrations. */
+#if __has_include("kernel/md5_batch.h")
 #include "kernel/md5_batch.h"
 #include "util/debug.h"
 
 #include <atomic>
+#define OMNI_MD5_SUBOP_AVAILABLE
+#endif
 #endif
 #include "RegistrationHelpers.h"
 
 namespace omniruntime::vectorization {
-void RegisterStringFunctions(const std::string &prefix)
+void RegisterStringFunctions(const std::string& prefix)
 {
-    RegisterFunction<InstrFunction, int32_t, std::string_view, std::string_view>(prefix + "instr", {OMNI_VARCHAR, OMNI_VARCHAR}, OMNI_INT);
-    RegisterFunction<ReplaceFunction, std::string, std::string_view, std::string_view, std::string_view>(prefix + "replace", {OMNI_VARCHAR, OMNI_VARCHAR, OMNI_VARCHAR}, OMNI_VARCHAR);
+    RegisterFunction<InstrFunction, int32_t, std::string_view, std::string_view>(
+        prefix + "instr", {OMNI_VARCHAR, OMNI_VARCHAR}, OMNI_INT);
+    RegisterFunction<ReplaceFunction, std::string, std::string_view, std::string_view, std::string_view>(
+        prefix + "replace", {OMNI_VARCHAR, OMNI_VARCHAR, OMNI_VARCHAR}, OMNI_VARCHAR);
     // parse_url(url, part[, key]) -> varchar
     // Supports all CHAR/VARCHAR argument combinations.
     RegisterFunction<ParseUrlFunction, std::string, std::string_view, std::string_view>(
@@ -88,7 +97,8 @@ void RegisterStringFunctions(const std::string &prefix)
     RegisterFunction<ChrFunction, std::string, int32_t>(prefix + "char", {OMNI_INT}, OMNI_VARCHAR);
     RegisterFunction<Base64Function, std::string, std::string_view>(prefix + "base64", {OMNI_VARBINARY}, OMNI_VARCHAR);
     RegisterFunction<Base64Function, std::string, std::string_view>(prefix + "base64", {OMNI_VARCHAR}, OMNI_VARCHAR);
-    RegisterFunction<UnBase64Function, std::string, std::string_view>(prefix + "unbase64", {OMNI_VARCHAR}, OMNI_VARBINARY);
+    RegisterFunction<UnBase64Function, std::string, std::string_view>(prefix + "unbase64", {OMNI_VARCHAR},
+                                                                      OMNI_VARBINARY);
     // unhex(string) -> varbinary: converts hex string to binary data
     RegisterFunction<UnhexFunction, std::string, std::string_view>(prefix + "unhex", {OMNI_VARCHAR}, OMNI_VARBINARY);
 
@@ -108,63 +118,63 @@ void RegisterStringFunctions(const std::string &prefix)
         prefix + "decode", {OMNI_VARBINARY, OMNI_CHAR}, OMNI_VARCHAR);
 
     VectorFunction::RegisterVectorFunction("split", {OMNI_VARCHAR, OMNI_VARCHAR, OMNI_INT}, OMNI_ARRAY,
-        std::make_shared<SplitFunction>());
+                                           std::make_shared<SplitFunction>());
     // VectorFunction::RegisterVectorFunction("equal", {OMNI_VARCHAR, OMNI_VARCHAR}, OMNI_BOOLEAN, std::make_shared<EqualStringFunction>());
-    VectorFunction::RegisterVectorFunction("regexp_extract", {OMNI_VARCHAR, OMNI_VARCHAR, OMNI_INT},
-        OMNI_VARCHAR, std::make_shared<RegexpExtractFunction>());
+    VectorFunction::RegisterVectorFunction("regexp_extract", {OMNI_VARCHAR, OMNI_VARCHAR, OMNI_INT}, OMNI_VARCHAR,
+                                           std::make_shared<RegexpExtractFunction>());
     VectorFunction::RegisterVectorFunction("LIKE", {OMNI_VARCHAR, OMNI_VARCHAR}, OMNI_BOOLEAN,
-        std::make_shared<LikeFunction>(2));
+                                           std::make_shared<LikeFunction>(2));
     VectorFunction::RegisterVectorFunction("LIKE", {OMNI_VARCHAR, OMNI_VARCHAR, OMNI_VARCHAR}, OMNI_BOOLEAN,
-        std::make_shared<LikeFunction>(3));
+                                           std::make_shared<LikeFunction>(3));
     // Spark + Gluten: substr(string, start), substr(string, start, length); Gluten maps "substring" -> "substr"
-    RegisterFunction<SubstrFunction, std::string, std::string_view, int32_t>(
-        prefix + "substr", {OMNI_VARCHAR, OMNI_INT}, OMNI_VARCHAR);
+    RegisterFunction<SubstrFunction, std::string, std::string_view, int32_t>(prefix + "substr",
+                                                                             {OMNI_VARCHAR, OMNI_INT}, OMNI_VARCHAR);
     RegisterFunction<SubstrFunction, std::string, std::string_view, int32_t, int32_t>(
         prefix + "substr", {OMNI_VARCHAR, OMNI_INT, OMNI_INT}, OMNI_VARCHAR);
 
     // left(string, length) / right(string, length) -> varchar
     // Leftmost / rightmost `length` characters; length <= 0 -> empty; Unicode-aware.
     // Support VARCHAR/CHAR string with INT/LONG length (same type matrix as repeat).
-    RegisterFunction<LeftFunction, std::string, std::string_view, int32_t>(
-        prefix + "left", {OMNI_VARCHAR, OMNI_INT}, OMNI_VARCHAR);
-    RegisterFunction<LeftFunction, std::string, std::string_view, int64_t>(
-        prefix + "left", {OMNI_VARCHAR, OMNI_LONG}, OMNI_VARCHAR);
-    RegisterFunction<LeftFunction, std::string, std::string_view, int32_t>(
-        prefix + "left", {OMNI_CHAR, OMNI_INT}, OMNI_VARCHAR);
-    RegisterFunction<LeftFunction, std::string, std::string_view, int64_t>(
-        prefix + "left", {OMNI_CHAR, OMNI_LONG}, OMNI_VARCHAR);
-    RegisterFunction<RightFunction, std::string, std::string_view, int32_t>(
-        prefix + "right", {OMNI_VARCHAR, OMNI_INT}, OMNI_VARCHAR);
-    RegisterFunction<RightFunction, std::string, std::string_view, int64_t>(
-        prefix + "right", {OMNI_VARCHAR, OMNI_LONG}, OMNI_VARCHAR);
-    RegisterFunction<RightFunction, std::string, std::string_view, int32_t>(
-        prefix + "right", {OMNI_CHAR, OMNI_INT}, OMNI_VARCHAR);
-    RegisterFunction<RightFunction, std::string, std::string_view, int64_t>(
-        prefix + "right", {OMNI_CHAR, OMNI_LONG}, OMNI_VARCHAR);
+    RegisterFunction<LeftFunction, std::string, std::string_view, int32_t>(prefix + "left", {OMNI_VARCHAR, OMNI_INT},
+                                                                           OMNI_VARCHAR);
+    RegisterFunction<LeftFunction, std::string, std::string_view, int64_t>(prefix + "left", {OMNI_VARCHAR, OMNI_LONG},
+                                                                           OMNI_VARCHAR);
+    RegisterFunction<LeftFunction, std::string, std::string_view, int32_t>(prefix + "left", {OMNI_CHAR, OMNI_INT},
+                                                                           OMNI_VARCHAR);
+    RegisterFunction<LeftFunction, std::string, std::string_view, int64_t>(prefix + "left", {OMNI_CHAR, OMNI_LONG},
+                                                                           OMNI_VARCHAR);
+    RegisterFunction<RightFunction, std::string, std::string_view, int32_t>(prefix + "right", {OMNI_VARCHAR, OMNI_INT},
+                                                                            OMNI_VARCHAR);
+    RegisterFunction<RightFunction, std::string, std::string_view, int64_t>(prefix + "right", {OMNI_VARCHAR, OMNI_LONG},
+                                                                            OMNI_VARCHAR);
+    RegisterFunction<RightFunction, std::string, std::string_view, int32_t>(prefix + "right", {OMNI_CHAR, OMNI_INT},
+                                                                            OMNI_VARCHAR);
+    RegisterFunction<RightFunction, std::string, std::string_view, int64_t>(prefix + "right", {OMNI_CHAR, OMNI_LONG},
+                                                                            OMNI_VARCHAR);
 
     // Register concat function with variable arity support (2 to 10 arguments).
     // Each arity gets its own instance so that Apply() knows how many operands to pop.
     constexpr size_t maxConcatArity = 10;
     for (size_t arity = 2; arity <= maxConcatArity; ++arity) {
-        VectorFunction::RegisterVectorFunction("concat", std::vector<DataTypeId>(arity, OMNI_VARCHAR),
-            OMNI_VARCHAR, std::make_shared<ConcatFunction>(arity));
+        VectorFunction::RegisterVectorFunction("concat", std::vector<DataTypeId>(arity, OMNI_VARCHAR), OMNI_VARCHAR,
+                                               std::make_shared<ConcatFunction>(arity));
     }
 
     // Register reverse function: reverses a string character by character
     VectorFunction::RegisterVectorFunction("reverse", {OMNI_VARCHAR}, OMNI_VARCHAR,
-        std::make_shared<ReverseFunction>());
+                                           std::make_shared<ReverseFunction>());
 
     // repeat(string, n) -> varchar
     // Returns the string which repeats input n times. Result size <= 1MB. n <= 0 or empty input -> "".
     // Support VARCHAR/CHAR with INT/LONG (all Velox-supported type combinations)
-    RegisterFunction<RepeatFunction, std::string, std::string_view, int32_t>(
-        prefix + "repeat", {OMNI_VARCHAR, OMNI_INT}, OMNI_VARCHAR);
-    RegisterFunction<RepeatFunction, std::string, std::string_view, int64_t>(
-        prefix + "repeat", {OMNI_VARCHAR, OMNI_LONG}, OMNI_VARCHAR);
-    RegisterFunction<RepeatFunction, std::string, std::string_view, int32_t>(
-        prefix + "repeat", {OMNI_CHAR, OMNI_INT}, OMNI_VARCHAR);
-    RegisterFunction<RepeatFunction, std::string, std::string_view, int64_t>(
-        prefix + "repeat", {OMNI_CHAR, OMNI_LONG}, OMNI_VARCHAR);
+    RegisterFunction<RepeatFunction, std::string, std::string_view, int32_t>(prefix + "repeat",
+                                                                             {OMNI_VARCHAR, OMNI_INT}, OMNI_VARCHAR);
+    RegisterFunction<RepeatFunction, std::string, std::string_view, int64_t>(prefix + "repeat",
+                                                                             {OMNI_VARCHAR, OMNI_LONG}, OMNI_VARCHAR);
+    RegisterFunction<RepeatFunction, std::string, std::string_view, int32_t>(prefix + "repeat", {OMNI_CHAR, OMNI_INT},
+                                                                             OMNI_VARCHAR);
+    RegisterFunction<RepeatFunction, std::string, std::string_view, int64_t>(prefix + "repeat", {OMNI_CHAR, OMNI_LONG},
+                                                                             OMNI_VARCHAR);
 
     // Register locate function with full type support
     // locate(substring, string, start) -> integer
@@ -193,17 +203,14 @@ void RegisterStringFunctions(const std::string &prefix)
         prefix + "position", {OMNI_VARCHAR, OMNI_CHAR}, OMNI_INT);
     RegisterFunction<PositionFunction, int32_t, std::string_view, std::string_view>(
         prefix + "position", {OMNI_CHAR, OMNI_VARCHAR}, OMNI_INT);
-    RegisterFunction<PositionFunction, int32_t, std::string_view, std::string_view>(
-        prefix + "position", {OMNI_CHAR, OMNI_CHAR}, OMNI_INT);
+    RegisterFunction<PositionFunction, int32_t, std::string_view, std::string_view>(prefix + "position",
+                                                                                    {OMNI_CHAR, OMNI_CHAR}, OMNI_INT);
 
     // bit_length(string/binary) -> integer
     // Returns the bit length of the input (byte length * 8)
-    RegisterFunction<BitLengthFunction, int32_t, std::string_view>(
-        prefix + "bit_length", {OMNI_VARCHAR}, OMNI_INT);
-    RegisterFunction<BitLengthFunction, int32_t, std::string_view>(
-        prefix + "bit_length", {OMNI_CHAR}, OMNI_INT);
-    RegisterFunction<BitLengthFunction, int32_t, std::string_view>(
-        prefix + "bit_length", {OMNI_VARBINARY}, OMNI_INT);
+    RegisterFunction<BitLengthFunction, int32_t, std::string_view>(prefix + "bit_length", {OMNI_VARCHAR}, OMNI_INT);
+    RegisterFunction<BitLengthFunction, int32_t, std::string_view>(prefix + "bit_length", {OMNI_CHAR}, OMNI_INT);
+    RegisterFunction<BitLengthFunction, int32_t, std::string_view>(prefix + "bit_length", {OMNI_VARBINARY}, OMNI_INT);
 
     // lpad(string, size, padString) -> varchar
     // Left pads string to size characters with padString
@@ -307,32 +314,33 @@ void RegisterStringFunctions(const std::string &prefix)
     // Returns true if all characters are digits ('0'-'9'), false otherwise.
     // NULL input yields false (Flink semantics: no NULL propagation).
     // Implemented as VectorFunction (Path B) for per-row NULL control.
-    VectorFunction::RegisterVectorFunction(
-        prefix + "is_digit", {OMNI_VARCHAR}, OMNI_BOOLEAN, std::make_shared<IsDigitFunction>());
+    VectorFunction::RegisterVectorFunction(prefix + "is_digit", {OMNI_VARCHAR}, OMNI_BOOLEAN,
+                                           std::make_shared<IsDigitFunction>());
 
-    RegisterFunction<Sha1HexStringFunction, std::string, std::string_view>(prefix + "sha1", {OMNI_VARBINARY}, OMNI_VARCHAR);
-    RegisterFunction<Sha2HexStringFunction, std::string, std::string_view, int32_t>(prefix + "sha2", {OMNI_VARBINARY, OMNI_INT}, OMNI_VARCHAR);
-#if defined(OMNI_SUBOP_ENABLED)
+    RegisterFunction<Sha1HexStringFunction, std::string, std::string_view>(prefix + "sha1", {OMNI_VARBINARY},
+                                                                           OMNI_VARCHAR);
+    RegisterFunction<Sha2HexStringFunction, std::string, std::string_view, int32_t>(
+        prefix + "sha2", {OMNI_VARBINARY, OMNI_INT}, OMNI_VARCHAR);
+#if defined(OMNI_SUBOP_ENABLED) && defined(OMNI_MD5_SUBOP_AVAILABLE)
     // A scalar-only SubOp package would otherwise be indistinguishable from an
     // ISA-L one until a profile shows the wrong frames. Say it once per process.
     static std::atomic<bool> md5CapabilityLogged{false};
     if (!md5CapabilityLogged.exchange(true, std::memory_order_acq_rel)) {
-        LogInfo(
-            "OmniSubOperator MD5: %s",
-            omni_subop_md5_isal_enabled()
-                ? "ISA-L multi-buffer enabled"
-                : "scalar-only (no ISA-L)");
+        LogInfo("OmniSubOperator MD5: %s",
+                omni_subop_md5_isal_enabled() ? "ISA-L multi-buffer enabled" : "scalar-only (no ISA-L)");
     }
-    VectorFunction::RegisterVectorFunctionFactory(
-        prefix + "Md5", {OMNI_VARBINARY}, OMNI_VARCHAR, MakeMd5VectorFunction);
-    VectorFunction::RegisterVectorFunctionFactory(
-        FusedMd5ConcatWsSignatures(prefix + "FusedMd5ConcatWs"), MakeFusedMd5ConcatWsFunction);
+    VectorFunction::RegisterVectorFunctionFactory(prefix + "Md5", {OMNI_VARBINARY}, OMNI_VARCHAR,
+                                                  MakeMd5VectorFunction);
+    VectorFunction::RegisterVectorFunctionFactory(FusedMd5ConcatWsSignatures(prefix + "FusedMd5ConcatWs"),
+                                                  MakeFusedMd5ConcatWsFunction);
 #else
-    RegisterFunction<Md5Function, std::string, std::string_view>(
-        prefix + "Md5", {OMNI_VARBINARY}, OMNI_VARCHAR);
+    RegisterFunction<Md5Function, std::string, std::string_view>(prefix + "Md5", {OMNI_VARBINARY}, OMNI_VARCHAR);
 #endif
-    RegisterFunction<StaticInvokeVarcharTypeWriteSideCheckFunction, std::string, std::string_view, int32_t>(prefix + "StaticInvokeVarcharTypeWriteSideCheck", {OMNI_VARCHAR, OMNI_INT}, OMNI_VARCHAR);
-    RegisterFunction<StaticInvokeCharTypeWriteSideCheckFunction, std::string, std::string_view, int32_t>(prefix + "StaticInvokeCharTypeWriteSideCheck", {OMNI_VARCHAR, OMNI_INT}, OMNI_VARCHAR);
-    RegisterFunction<StaticInvokeCharReadPaddingFunction, std::string, std::string_view, int32_t>(prefix + "StaticInvokeCharReadPadding", {OMNI_VARCHAR, OMNI_INT}, OMNI_VARCHAR);
+    RegisterFunction<StaticInvokeVarcharTypeWriteSideCheckFunction, std::string, std::string_view, int32_t>(
+        prefix + "StaticInvokeVarcharTypeWriteSideCheck", {OMNI_VARCHAR, OMNI_INT}, OMNI_VARCHAR);
+    RegisterFunction<StaticInvokeCharTypeWriteSideCheckFunction, std::string, std::string_view, int32_t>(
+        prefix + "StaticInvokeCharTypeWriteSideCheck", {OMNI_VARCHAR, OMNI_INT}, OMNI_VARCHAR);
+    RegisterFunction<StaticInvokeCharReadPaddingFunction, std::string, std::string_view, int32_t>(
+        prefix + "StaticInvokeCharReadPadding", {OMNI_VARCHAR, OMNI_INT}, OMNI_VARCHAR);
 }
-}
+} // namespace omniruntime::vectorization
