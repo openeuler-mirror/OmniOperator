@@ -101,8 +101,15 @@ fi
 echo "-- Exclude Batch Functions"
 OPTIONS+=" -DEXCLUDE_BATCH_FUNCTIONS=ON"
 OPTIONS+=" -DCMAKE_EXPORT_COMPILE_COMMANDS=ON"
-if [ -n "${OMNI_SUBOP_ENABLED:-}" ]; then
-  OPTIONS+=" -DOMNI_SUBOP_ENABLED=${OMNI_SUBOP_ENABLED}"
+# OmniSubOperator micro-operators (keyHasher, design doc §6.6 Block 3):
+# opt-in via environment — export OMNI_SUBOP_ENABLED=ON before invoking.
+# The OmniSubOperator package is located through CMAKE_PREFIX_PATH or
+# OMNI_SUBOP_CMAKE_DIR (the passthroughs below), matching the merged MD5
+# SubOp integration. Unset or any value other than ON = completely
+# native build (identical to upstream behavior).
+if [ "${OMNI_SUBOP_ENABLED:-}" = "ON" ]; then
+    echo "-- ENABLE OmniSubOperator micro-operators (keyHasher)"
+    OPTIONS+=" -DOMNI_SUBOP_ENABLED=ON"
 fi
 if [ -n "${OMNI_SUBOP_ROOT:-}" ]; then
   OPTIONS+=" -DOMNI_SUBOP_ROOT=${OMNI_SUBOP_ROOT}"
@@ -125,12 +132,12 @@ cmake --build $CWD/build --clean-first $TARGETS -j $(test -z "${OMNI_COMPILER_TH
 # install requires root privilege
 cmake --install $CWD/build
 
-# OmniSubOperator: ship the micro-operator library next to the
-# native libs. The macro-ON operator library has a DT_NEEDED on
+# OmniSubOperator micro-operators: ship the micro-operator library next
+# to the native libs. The macro-ON operator library has a DT_NEEDED on
 # libomni_subop.so and Spark resolves native libs via
 # LD_LIBRARY_PATH=$OMNI_HOME/lib, so it must live in OMNI_HOME/lib.
 # (env_check's cleanups only touch libboostkit*.so, this file survives.)
-if [ "${OMNI_SUBOP_ENABLED}" = "ON" ]; then
+if [ "${OMNI_SUBOP_ENABLED:-}" = "ON" ]; then
     if [ -f "${OMNI_SUBOP_ROOT}/lib/libomni_subop.so" ]; then
         \cp -f "${OMNI_SUBOP_ROOT}/lib/libomni_subop.so" "${OMNI_HOME}/lib/"
         echo "-- Deployed libomni_subop.so to ${OMNI_HOME}/lib/"

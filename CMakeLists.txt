@@ -96,6 +96,10 @@ option(SVEHTMISSES "Enable SVE hash aggregation miss optimization" ON)
 message(STATUS "Option Enable SVEHT: ${SVEHT}")
 message(STATUS "Option Enable OMNI_SVEHT32_HASH_AGG: ${OMNI_SVEHT32_HASH_AGG}")
 message(STATUS "Option Enable SVEHTMISSES: ${SVEHTMISSES}")
+# OmniSubOperator micro-operators (keyHasher, MD5, rlev2 nextBatch): one
+# enable path — the OMNI_SUBOP_ROOT-based block above (the mechanism the
+# merged nextBatch integration uses; it also provides the omni_subop::
+# omni_subop alias for the MD5 vectorization link style).
 
 set(IS_COVERAGE_BUILD FALSE)
 if (DEFINED COVERAGE AND COVERAGE STREQUAL "ON")

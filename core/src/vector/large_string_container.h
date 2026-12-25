@@ -37,8 +37,13 @@ public:
 
     void FillSlots(int index);
 
-    // Batch sinks write offsets directly and need the cursor maintained for
-    // subsequent SetValue/SetNull calls without rewriting the last row.
+    /**
+     * Set the last written offset slot.
+     * Batch writers that update `offsets` directly (e.g. the OmniSubOperator
+     * strings-batch micro-operator adapter) must call this with their last
+     * result index so later FillSlots() calls from SetValue/SetNull see a
+     * consistent cursor and do not overwrite the written offsets chain.
+     */
     ALWAYS_INLINE void SetLastOffsetPosition(int32_t index)
     {
         lastOffsetPosition = index;
