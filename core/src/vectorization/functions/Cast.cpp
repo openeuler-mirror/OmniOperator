@@ -1022,17 +1022,25 @@ void CastFunction::CastMapToString(BaseVector *input, BaseVector *&result) const
 
 template<typename T>
 void CastFunction::CastNumericToString(BaseVector* input, BaseVector*& result, ExecutionContext* context) const {
+    const auto toString = [](T value) -> Expected<std::string> {
+        if constexpr (std::is_same_v<T, float>) {
+            return codegen::function::DoubleToString::FloatToStringConverter(value);
+        } else if constexpr (std::is_same_v<T, double>) {
+            return codegen::function::DoubleToString::DoubleToStringConverter(value);
+        } else {
+            return type::util::Converter<OMNI_VARCHAR>::tryCast(value);
+        }
+    };
     auto size = context->GetResultRowSize();
     result = VectorHelper::CreateFlatVector(toType_->GetId(), size);
     if (input->GetEncoding() == OMNI_ENCODING_CONST) {
         auto *constVec = static_cast<ConstVector<T> *>(input);
-        const auto castResult = type::util::Converter<OMNI_VARCHAR>::tryCast(constVec->GetConstValue());
+        const auto castResult = toString(constVec->GetConstValue());
         if (castResult.hasError()) {
             result->SetNulls(0, true, size);
             return;
         }
-        std::string strValue = castResult.value();
-        std::string_view strView(strValue);
+        std::string_view strView(castResult.value());
         for (int32_t row = 0; row < size; ++row) {
             dynamic_cast<Vector<LargeStringContainer<std::string_view>> *>(result)->SetValue(row,strView);
         }
@@ -1042,19 +1050,12 @@ void CastFunction::CastNumericToString(BaseVector* input, BaseVector*& result, E
                 result->SetNull(row);
                 continue;
             }
-            T value = VectorHelper::GetValueFromVector<T>(input, row);
-            std::string strValue;
-            if constexpr (std::is_same_v<T, double>) {
-                strValue = codegen::function::DoubleToString::DoubleToStringConverter(value);
-            } else {
-                const auto castResult = type::util::Converter<OMNI_VARCHAR>::tryCast(value);
-                if (castResult.hasError()) {
-                    result->SetNull(row);
-                    continue;
-                }
-                strValue = castResult.value();
+            const auto castResult = toString(VectorHelper::GetValueFromVector<T>(input, row));
+            if (castResult.hasError()) {
+                result->SetNull(row);
+                continue;
             }
-            std::string_view strView(strValue);
+            std::string_view strView(castResult.value());
             dynamic_cast<Vector<LargeStringContainer<std::string_view>> *>(result)->SetValue(row,strView);
         }
     }
