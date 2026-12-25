@@ -5,7 +5,10 @@
 #include <vector>
 #include <iostream>
 #include <chrono>
+#include <limits>
 #include "gtest/gtest.h"
+#include "operator/util/operator_util.h"
+#include "memory/thread_memory_manager.h"
 #include "operator/topn/topn.h"
 #include "operator/omni_id_type_vector_traits.h"
 #include "vector/vector_helper.h"
@@ -33,6 +36,25 @@ void DeleteTopNOperatorFactory(TopNOperatorFactory *topNOperatorFactory)
     }
 }
 
+
+TEST(NativeOmniTopNOperatorTest, CompareNaNAfterInfinity)
+{
+    auto check = [](auto nan, DataTypeId type) {
+        using T = decltype(nan);
+        Vector<T> values(2);
+        values.SetValue(0, nan);
+        values.SetValue(1, std::numeric_limits<T>::infinity());
+        EXPECT_EQ(OperatorUtil::CompareVectorAtPosition(type, &values, 0, &values, 0), 0);
+        EXPECT_GT(OperatorUtil::CompareVectorAtPosition(type, &values, 0, &values, 1), 0);
+        EXPECT_LT(OperatorUtil::CompareVectorAtPosition(type, &values, 1, &values, 0), 0);
+        Vector<T> finite(1);
+        finite.SetValue(0, T{1});
+        EXPECT_GT(OperatorUtil::CompareElementAt(&values, &finite, 0, type), 0);
+        EXPECT_LT(OperatorUtil::CompareStructFieldAt(&finite, 0, &values, 0, type), 0);
+    };
+    check(std::numeric_limits<float>::quiet_NaN(), OMNI_FLOAT);
+    check(std::numeric_limits<double>::quiet_NaN(), OMNI_DOUBLE);
+}
 
 TEST(NativeOmniTopNOperatorTest, TestTopNAscOneColumnPerformance)
 {
@@ -378,7 +400,8 @@ TEST(NativeOmniTopNOperatorTest, TestTopNAscOneColumnVarChar)
     const int32_t expectedDataSize = 5;
 
     // prepare data
-    string data0[dataSize] = {"0", "1", "2", "4", "5", "2", "3"};
+    const string longerValue = "2" + string(256, 'x');
+    string data0[dataSize] = {"", "1", "2", "4", "", longerValue, "3"};
 
     VectorBatch *inputVecBatch = new VectorBatch(dataSize);
     auto column0Base = VectorHelper::CreateStringVector(dataSize);
@@ -387,9 +410,10 @@ TEST(NativeOmniTopNOperatorTest, TestTopNAscOneColumnVarChar)
         string_view str(data0[i]);
         column0->SetValue(i, str);
     }
+    column0->SetNull(4); // The longer value replaces this NULL candidate.
     inputVecBatch->Append(column0Base);
 
-    std::vector<DataTypePtr> types = { VarcharType(3) };
+    std::vector<DataTypePtr> types = { VarcharType(512) };
     DataTypes sourceTypes(types);
     int32_t sortCols[1] = {0};
     int32_t ascendings[1] = {true};
@@ -400,10 +424,13 @@ TEST(NativeOmniTopNOperatorTest, TestTopNAscOneColumnVarChar)
 
     TopNOperator *topNOperator = static_cast<TopNOperator *>(CreateTestOperator(topNOperatorFactory));
 
+    auto *memory = omniruntime::mem::ThreadMemoryManager::GetThreadMemoryManager();
+    const auto before = memory->GetAllocMemory();
     topNOperator->AddInput(inputVecBatch);
+    EXPECT_LT(memory->GetAllocMemory() - before, INITIAL_STRING_SIZE);
     VectorBatch *outputVectorBatch;
     topNOperator->GetOutput(&outputVectorBatch);
-    string expectData1[expectedDataSize] = {"0", "1", "2", "2", "3"};
+    string expectData1[expectedDataSize] = {"", "1", "2", longerValue, "3"};
     auto expectCol1Base = VectorHelper::CreateStringVector(expectedDataSize);
     auto *expectCol1 = (VarcharVector *)expectCol1Base;
 
@@ -421,6 +448,51 @@ TEST(NativeOmniTopNOperatorTest, TestTopNAscOneColumnVarChar)
     DeleteTopNOperatorFactory(topNOperatorFactory);
     VectorHelper::FreeVecBatch(expectVectorBatch);
     VectorHelper::FreeVecBatch(outputVectorBatch);
+}
+
+TEST(NativeOmniTopNOperatorTest, LargeLimitCompactsBeforeApplyingOffset)
+{
+    constexpr int32_t limit = 8193;
+    constexpr int32_t offset = 3;
+    DataTypes types(std::vector<DataTypePtr>{IntType(), VarcharType(512)});
+    int32_t keys[] = {0}, asc[] = {true}, nullFirst[] = {false};
+    TopNOperatorFactory factory(types, limit, offset, keys, asc, nullFirst, 1);
+    auto *op = CreateTestOperator(&factory);
+    // Each new batch displaces the previous candidates, including the skipped prefix.
+    for (int32_t batch = 2; batch >= 0; --batch) {
+        auto *input = new VectorBatch(limit);
+        auto *ids = new IntVector(limit);
+        auto *strings = new VarcharVector(limit);
+        for (int32_t i = 0; i < limit; ++i) {
+            const auto id = (batch + 1) * limit - i - 1;
+            ids->SetValue(i, id);
+            if (id % 5 == 0) {
+                strings->SetNull(i);
+            } else {
+                strings->SetValue(i, std::to_string(id));
+            }
+        }
+        input->Append(ids);
+        input->Append(strings);
+        op->AddInput(input);
+    }
+    int32_t expected = offset;
+    while (!op->isFinished()) {
+        VectorBatch *out = nullptr;
+        op->GetOutput(&out);
+        ASSERT_NE(out, nullptr);
+        auto *strings = static_cast<VarcharVector *>(out->Get(1));
+        for (int32_t i = 0; i < out->GetRowCount(); ++i, ++expected) {
+            ASSERT_EQ(static_cast<IntVector *>(out->Get(0))->GetValue(i), expected);
+            ASSERT_EQ(strings->IsNull(i), expected % 5 == 0);
+            if (!strings->IsNull(i)) {
+                ASSERT_EQ(strings->GetValue(i), std::to_string(expected));
+            }
+        }
+        VectorHelper::FreeVecBatch(out);
+    }
+    EXPECT_EQ(expected, limit);
+    omniruntime::op::Operator::DeleteOperator(op);
 }
 
 TEST(NativeOmniTopNOperatorTest, TestTopNAscOneColumnChar)

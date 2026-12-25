@@ -17,6 +17,8 @@
 
 namespace omniruntime {
 namespace op {
+class PagesIndex;
+
 class RowComparator {
 public:
     RowComparator(const int32_t *sourceTypes, int32_t *sortCols, int32_t *sortAscendings, int32_t *sortNullFirsts,
@@ -117,6 +119,12 @@ private:
     std::unordered_set<omniruntime::vec::VectorBatch *> singleRowVectorBatchSet;
 
     std::vector<omniruntime::vec::VectorBatch *> resultVectorBatchList;
+
+    std::unique_ptr<PagesIndex> pages;
+    std::vector<int32_t> outputCols;
+    void SortPages();
+    void CompactPages();
+    std::unique_ptr<vec::VectorBatch> ReadPages(int32_t start, int32_t count);
 
     vec::VectorBatch *CreateSingleRowVecBatch(omniruntime::vec::VectorBatch *vectorBatch, int32_t position) const;
 
