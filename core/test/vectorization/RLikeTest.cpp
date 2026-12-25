@@ -4,20 +4,20 @@
  */
 
 #include <gtest/gtest.h>
+#include <cmath>
 #include <iostream>
+#include <limits>
 #include <string>
 #include <vector>
-#include <limits>
-#include <cmath>
 
-#include "test/util/test_util.h"
-#include "vectorization/registration/Register.h"
-#include "vectorization/functions/RLike.h"
-#include "vectorization/registration/SimpleFunctionRegistry.h"
-#include "vectorization/VectorFunction.h"
 #include "codegen/func_signature.h"
-#include "vector/vector_helper.h"
+#include "test/util/test_util.h"
 #include "vector/vector.h"
+#include "vector/vector_helper.h"
+#include "vectorization/VectorFunction.h"
+#include "vectorization/functions/RLike.h"
+#include "vectorization/registration/Register.h"
+#include "vectorization/registration/SimpleFunctionRegistry.h"
 
 using namespace omniruntime;
 using namespace omniruntime::vec;
@@ -31,7 +31,8 @@ using namespace omniruntime::TestUtil;
 // Initialize function registration before running tests
 class RLikeTestEnvironment : public ::testing::Environment {
 public:
-    void SetUp() override {
+    void SetUp() override
+    {
         RegisterFunctions::RegisterAllFunctions("");
     }
 };
@@ -40,7 +41,8 @@ public:
 
 class RLikeFunctionTestHelper {
 public:
-    static void ValidateBooleanResult(BaseVector* result, const std::vector<bool>& expected, int rowSize) {
+    static void ValidateBooleanResult(BaseVector* result, const std::vector<bool>& expected, int rowSize)
+    {
         auto* resultVec = dynamic_cast<Vector<bool>*>(result);
         ASSERT_NE(resultVec, nullptr) << "Result vector is not boolean type";
 
@@ -52,12 +54,13 @@ public:
             bool actualValue = resultVec->GetValue(i);
             bool expectedValue = expected[i];
             std::cout << "Row " << i << ": Expected=" << (expectedValue ? "true" : "false")
-                    << ", Actual=" << (actualValue ? "true" : "false") << std::endl;
+                      << ", Actual=" << (actualValue ? "true" : "false") << std::endl;
             EXPECT_EQ(actualValue, expectedValue) << "Row " << i << " value mismatch";
         }
     }
 
-    static BaseVector* CreateStringVector(const std::vector<std::string>& values) {
+    static BaseVector* CreateStringVector(const std::vector<std::string>& values)
+    {
         BaseVector* vec = VectorHelper::CreateStringVector(values.size());
         auto* typedVec = dynamic_cast<Vector<LargeStringContainer<std::string_view>>*>(vec);
         for (size_t i = 0; i < values.size(); ++i) {
@@ -67,9 +70,10 @@ public:
         return vec;
     }
 
-    static void ExecuteRLike(BaseVector* strVec, BaseVector* patternVec, BaseVector*& result) {
-        auto signature = std::make_shared<FunctionSignature>("RLike",
-            std::vector<DataTypeId>{OMNI_VARCHAR, OMNI_VARCHAR}, OMNI_BOOLEAN);
+    static void ExecuteRLike(BaseVector* strVec, BaseVector* patternVec, BaseVector*& result)
+    {
+        auto signature = std::make_shared<FunctionSignature>(
+            "RLike", std::vector<DataTypeId>{OMNI_VARCHAR, OMNI_VARCHAR}, OMNI_BOOLEAN);
         auto function = VectorFunction::Find(signature);
         ASSERT_NE(function, nullptr) << "RLike function not found for signature";
 
@@ -81,17 +85,18 @@ public:
         args.push(strVec);
         args.push(patternVec);
 
-       function->Apply(args, outputType, result, &context);
+        function->Apply(args, outputType, result, &context);
     }
 };
 
 // Test: RLike with simple pattern match
-TEST(RLikeTest, RLikeSimpleMatch) {
+TEST(RLikeTest, RLikeSimpleMatch)
+{
     std::cout << "=== Test: RLike with simple pattern match ===" << std::endl;
 
     std::vector<std::string> strValues = {"hello", "world", "test"};
     std::vector<std::string> patterns = {"hello", "world", "test"};
-    std::vector<bool> expected = {true, true, true};  // Should match
+    std::vector<bool> expected = {true, true, true}; // Should match
 
     BaseVector* strVec = RLikeFunctionTestHelper::CreateStringVector(strValues);
     BaseVector* patternVec = RLikeFunctionTestHelper::CreateStringVector(patterns);
@@ -104,12 +109,13 @@ TEST(RLikeTest, RLikeSimpleMatch) {
 }
 
 // Test: RLike with regex pattern
-TEST(RLikeTest, RLikeRegexPattern) {
+TEST(RLikeTest, RLikeRegexPattern)
+{
     std::cout << "=== Test: RLike with regex pattern ===" << std::endl;
 
     std::vector<std::string> strValues = {"hello123", "world456", "test789"};
     std::vector<std::string> patterns = {".*123", ".*456", ".*789"};
-    std::vector<bool> expected = {true, true, true};  // Should match
+    std::vector<bool> expected = {true, true, true}; // Should match
 
     BaseVector* strVec = RLikeFunctionTestHelper::CreateStringVector(strValues);
     BaseVector* patternVec = RLikeFunctionTestHelper::CreateStringVector(patterns);
@@ -122,12 +128,13 @@ TEST(RLikeTest, RLikeRegexPattern) {
 }
 
 // Test: RLike with no match
-TEST(RLikeTest, RLikeNoMatch) {
+TEST(RLikeTest, RLikeNoMatch)
+{
     std::cout << "=== Test: RLike with no match ===" << std::endl;
 
     std::vector<std::string> strValues = {"hello", "world", "test"};
     std::vector<std::string> patterns = {"xyz", "abc", "def"};
-    std::vector<bool> expected = {false, false, false};  // Should not match
+    std::vector<bool> expected = {false, false, false}; // Should not match
 
     BaseVector* strVec = RLikeFunctionTestHelper::CreateStringVector(strValues);
     BaseVector* patternVec = RLikeFunctionTestHelper::CreateStringVector(patterns);
@@ -140,12 +147,13 @@ TEST(RLikeTest, RLikeNoMatch) {
 }
 
 // Test: RLike with mixed matches
-TEST(RLikeTest, RLikeMixedMatches) {
+TEST(RLikeTest, RLikeMixedMatches)
+{
     std::cout << "=== Test: RLike with mixed matches ===" << std::endl;
 
     std::vector<std::string> strValues = {"hello", "world", "test", "hello123"};
     std::vector<std::string> patterns = {"hello", "xyz", ".*", ".*123"};
-    std::vector<bool> expected = {true, false, true, true};  // Mixed results
+    std::vector<bool> expected = {true, false, true, true}; // Mixed results
 
     BaseVector* strVec = RLikeFunctionTestHelper::CreateStringVector(strValues);
     BaseVector* patternVec = RLikeFunctionTestHelper::CreateStringVector(patterns);
@@ -158,7 +166,8 @@ TEST(RLikeTest, RLikeMixedMatches) {
 }
 
 // Test: RLike with NULL string values
-TEST(RLikeTest, RLikeWithNullString) {
+TEST(RLikeTest, RLikeWithNullString)
+{
     std::cout << "=== Test: RLike with NULL string values ===" << std::endl;
 
     std::vector<std::string> strValues = {"hello", "world", "test"};
@@ -182,7 +191,8 @@ TEST(RLikeTest, RLikeWithNullString) {
 }
 
 // Test: RLike with NULL pattern values
-TEST(RLikeTest, RLikeWithNullPattern) {
+TEST(RLikeTest, RLikeWithNullPattern)
+{
     std::cout << "=== Test: RLike with NULL pattern values ===" << std::endl;
 
     std::vector<std::string> strValues = {"hello", "world", "test"};
@@ -206,12 +216,13 @@ TEST(RLikeTest, RLikeWithNullPattern) {
 }
 
 // Test: RLike with digit pattern
-TEST(RLikeTest, RLikeDigitPattern) {
+TEST(RLikeTest, RLikeDigitPattern)
+{
     std::cout << "=== Test: RLike with digit pattern ===" << std::endl;
 
     std::vector<std::string> strValues = {"abc123", "def456", "xyz789", "no_digits"};
     std::vector<std::string> patterns = {".*\\d+.*", ".*\\d+.*", ".*\\d+.*", ".*\\d+.*"};
-    std::vector<bool> expected = {true, true, true, false};  // First three contain digits
+    std::vector<bool> expected = {true, true, true, false}; // First three contain digits
 
     BaseVector* strVec = RLikeFunctionTestHelper::CreateStringVector(strValues);
     BaseVector* patternVec = RLikeFunctionTestHelper::CreateStringVector(patterns);
@@ -224,12 +235,13 @@ TEST(RLikeTest, RLikeDigitPattern) {
 }
 
 // Test: RLike with character class pattern
-TEST(RLikeTest, RLikeCharacterClass) {
+TEST(RLikeTest, RLikeCharacterClass)
+{
     std::cout << "=== Test: RLike with character class pattern ===" << std::endl;
 
     std::vector<std::string> strValues = {"Hello", "world", "Test123"};
     std::vector<std::string> patterns = {"^[A-Z].*", "^[a-z].*", "^[A-Z].*"};
-    std::vector<bool> expected = {true, true, true};  // All start with letter
+    std::vector<bool> expected = {true, true, true}; // All start with letter
 
     BaseVector* strVec = RLikeFunctionTestHelper::CreateStringVector(strValues);
     BaseVector* patternVec = RLikeFunctionTestHelper::CreateStringVector(patterns);
@@ -242,12 +254,13 @@ TEST(RLikeTest, RLikeCharacterClass) {
 }
 
 // Test: RLike with empty string
-TEST(RLikeTest, RLikeEmptyString) {
+TEST(RLikeTest, RLikeEmptyString)
+{
     std::cout << "=== Test: RLike with empty string ===" << std::endl;
 
     std::vector<std::string> strValues = {"", "hello", ""};
     std::vector<std::string> patterns = {".*", ".*", "^$"};
-    std::vector<bool> expected = {true, true, true};  // Empty string matches .* and ^$
+    std::vector<bool> expected = {true, true, true}; // Empty string matches .* and ^$
 
     BaseVector* strVec = RLikeFunctionTestHelper::CreateStringVector(strValues);
     BaseVector* patternVec = RLikeFunctionTestHelper::CreateStringVector(patterns);
@@ -260,33 +273,29 @@ TEST(RLikeTest, RLikeEmptyString) {
 }
 
 // Test: RLike with invalid regex pattern
-TEST(RLikeTest, RLikeInvalidPattern) {
+TEST(RLikeTest, RLikeInvalidPattern)
+{
     std::cout << "=== Test: RLike with invalid regex pattern ===" << std::endl;
 
     std::vector<std::string> strValues = {"hello", "world"};
-    std::vector<std::string> patterns = {"[", "("};  // Invalid regex patterns
+    std::vector<std::string> patterns = {"[", "("}; // Invalid regex patterns
 
     BaseVector* strVec = RLikeFunctionTestHelper::CreateStringVector(strValues);
     BaseVector* patternVec = RLikeFunctionTestHelper::CreateStringVector(patterns);
     BaseVector* resultVec = nullptr;
 
-    // Invalid regex should return false (not throw)
-    ASSERT_THROW({RLikeFunctionTestHelper::ExecuteRLike(strVec, patternVec, resultVec);}, omniruntime::exception::OmniException)
-        << "RLike should handle invalid regex through throw exception";
-
-    // Apply threw before reaching its delete statements, so args are leaked - clean up here
-    delete strVec;
-    delete patternVec;
-    delete resultVec;
+    ASSERT_THROW(RLikeFunctionTestHelper::ExecuteRLike(strVec, patternVec, resultVec),
+                 omniruntime::exception::OmniException);
 }
 
 // Test: RLike with quantifier pattern
-TEST(RLikeTest, RLikeQuantifierPattern) {
+TEST(RLikeTest, RLikeQuantifierPattern)
+{
     std::cout << "=== Test: RLike with quantifier pattern ===" << std::endl;
 
     std::vector<std::string> strValues = {"a", "aa", "aaa", "b"};
     std::vector<std::string> patterns = {"a+", "a+", "a+", "a+"};
-    std::vector<bool> expected = {true, true, true, false};  // First three match a+
+    std::vector<bool> expected = {true, true, true, false}; // First three match a+
 
     BaseVector* strVec = RLikeFunctionTestHelper::CreateStringVector(strValues);
     BaseVector* patternVec = RLikeFunctionTestHelper::CreateStringVector(patterns);
