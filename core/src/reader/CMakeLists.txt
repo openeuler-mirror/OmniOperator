@@ -10,7 +10,7 @@ find_package(Protobuf REQUIRED)
 if (PROTOBUF_FOUND)
     message(STATUS "protobuf library found")
 else ()
-    message(FATAL_ERROR "protobuf library is needed but cant be found")
+    message(FATAL_ERROR "protobuf library is needed but can't be found")
 endif ()
 
 include_directories(${Protobuf_INCLUDE_DIRS})
@@ -40,6 +40,15 @@ target_link_libraries(${READER_TARGET} PUBLIC
         nlohmann_json::nlohmann_json
         orc
         hdfs)
+
+# OmniSubOperator rlev2 micro-operator (nextBatch-skipPending): the
+# OmniRLEv2 seam (macro-gated in source; omni_subop_reader_seam.h is the
+# only TU family that includes the OmniSubOperator adapter headers) needs
+# the usage requirements and the libomni_subop.so link when enabled.
+if (OMNI_SUBOP_ENABLED)
+    target_link_libraries(${READER_TARGET} PRIVATE omni_subop)
+endif ()
+
 install(TARGETS ${READER_TARGET} DESTINATION ${CMAKE_INSTALL_PREFIX})
 
 file(GLOB READER_HEAD_FILES  ${SOURCE_ROOT}/src/reader/*.h)

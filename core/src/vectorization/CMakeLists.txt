@@ -1,4 +1,12 @@
 file(GLOB_RECURSE VECTORIZATION_LIST ${CMAKE_CURRENT_LIST_DIR}/*.cpp)
+# The MD5 SubOp vectorization sources require the Md5ConcatWs adapter
+# from the OmniSubOperator install; when only the rlev2 micro-operator
+# is installed they cannot compile, so filter them out in that case
+# (they compile normally once the MD5 SubOp PR lands in OmniSubOperator).
+if(OMNI_SUBOP_ENABLED AND
+   NOT EXISTS "${OMNI_SUBOP_ROOT}/include/adapters/omniruntime/Md5ConcatWs.h")
+    list(FILTER VECTORIZATION_LIST EXCLUDE REGEX "Md5")
+endif()
 set(VECTORIZATION_TARGET vectorization)
 add_library(${VECTORIZATION_TARGET} ${VECTORIZATION_LIST})
 

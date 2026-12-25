@@ -111,6 +111,9 @@ if [ "${OMNI_SUBOP_ENABLED:-}" = "ON" ]; then
     echo "-- ENABLE OmniSubOperator micro-operators (keyHasher)"
     OPTIONS+=" -DOMNI_SUBOP_ENABLED=ON"
 fi
+if [ -n "${OMNI_SUBOP_ROOT:-}" ]; then
+  OPTIONS+=" -DOMNI_SUBOP_ROOT=${OMNI_SUBOP_ROOT}"
+fi
 if [ -n "${OMNI_BUILD_MD5_SUBOP_SMOKE:-}" ]; then
   OPTIONS+=" -DOMNI_BUILD_MD5_SUBOP_SMOKE=${OMNI_BUILD_MD5_SUBOP_SMOKE}"
 fi
@@ -134,16 +137,12 @@ cmake --install $CWD/build
 # libomni_subop.so and Spark resolves native libs via
 # LD_LIBRARY_PATH=$OMNI_HOME/lib, so it must live in OMNI_HOME/lib.
 # (env_check's cleanups only touch libboostkit*.so, this file survives.)
-# The build located the package via find_package; read the recorded
-# config dir back from the CMake cache and derive the install prefix
-# from it (<prefix>/lib/cmake/omni_suboperator).
 if [ "${OMNI_SUBOP_ENABLED:-}" = "ON" ]; then
-    SUBOP_CFG="$(grep -m1 '^omni_suboperator_DIR:PATH=' "$CWD/build/CMakeCache.txt" 2>/dev/null | cut -d= -f2-)"
-    if [ -n "${SUBOP_CFG}" ] && [ -f "${SUBOP_CFG}/../../lib/libomni_subop.so" ]; then
-        \cp -f "${SUBOP_CFG}/../../lib/libomni_subop.so" "${OMNI_HOME}/lib/"
+    if [ -f "${OMNI_SUBOP_ROOT}/lib/libomni_subop.so" ]; then
+        \cp -f "${OMNI_SUBOP_ROOT}/lib/libomni_subop.so" "${OMNI_HOME}/lib/"
         echo "-- Deployed libomni_subop.so to ${OMNI_HOME}/lib/"
     else
-        echo "ERROR: libomni_subop.so not found next to the located omni_suboperator package — deploy it into ${OMNI_HOME}/lib manually" >&2
+        echo "ERROR: OMNI_SUBOP_ROOT/lib/libomni_subop.so not found — build and install OmniSubOperator first" >&2
         exit 1
     fi
 fi

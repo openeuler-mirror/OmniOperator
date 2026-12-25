@@ -62,12 +62,12 @@ add_library(${OP_TARGET} SHARED
 # omni_subop_hash_hook.cpp (globbed into op_hashlimit_obj) is the only TU
 # that includes the OmniSubOperator C ABI headers, so only that object
 # library needs the usage requirements (include dir); the umbrella target
-# records the package link. The target comes from the omni_suboperator
-# package config (find_package in the root CMakeLists) — the same target
-# the MD5 SubOp integration links.
+# records the libomni_subop.so link. The IMPORTED target `omni_subop` is
+# defined by the root CMakeLists from OMNI_SUBOP_ROOT (the mechanism the
+# merged nextBatch integration uses) when OMNI_SUBOP_ENABLED is ON.
 if (OMNI_SUBOP_ENABLED)
-    target_link_libraries(op_hashlimit_obj PRIVATE omni_subop::omni_subop)
-    target_link_libraries(${OP_TARGET} PRIVATE omni_subop::omni_subop)
+    target_link_libraries(op_hashlimit_obj PRIVATE omni_subop)
+    target_link_libraries(${OP_TARGET} PRIVATE omni_subop)
 endif ()
 
 # Spark sum(bigint) HashAgg SVE kernel: Linux aarch64 only, compile with +sve.
