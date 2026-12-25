@@ -4,7 +4,9 @@
 #ifndef OMNI_RUNTIME_OPERATOR_UTIL_H
 #define OMNI_RUNTIME_OPERATOR_UTIL_H
 
+#include <cmath>
 #include <memory>
+#include <type_traits>
 #include "operator/projection/projection.h"
 #include "vector/vector.h"
 #include "vector/unsafe_vector.h"
@@ -397,6 +399,22 @@ public:
         }
     }
 
+    template <typename T>
+    static ALWAYS_INLINE int32_t CompareScalarValues(const T &left, const T &right)
+    {
+        if constexpr (std::is_floating_point_v<T>) {
+            // Spark orders NaN after all numbers, including positive infinity.
+            if (std::isnan(left)) {
+                return std::isnan(right) ? COMPARE_STATUS_EQUAL : COMPARE_STATUS_GREATER_THAN;
+            }
+            if (std::isnan(right)) {
+                return COMPARE_STATUS_LESS_THAN;
+            }
+        }
+        return left > right ? COMPARE_STATUS_GREATER_THAN :
+                              left < right ? COMPARE_STATUS_LESS_THAN : COMPARE_STATUS_EQUAL;
+    }
+
     template <typename T, bool IsAscending, bool NeedCompareNull, bool IsNullsFirst>
     static ALWAYS_INLINE int32_t CompareValue(vec::BaseVector *leftVector, int32_t leftPosition,
             vec::BaseVector *rightVector, int32_t rightPosition)
@@ -451,8 +469,7 @@ public:
             } else {
                 right = static_cast<omniruntime::vec::Vector<T> *>(rightVector)->GetValue(rightPosition);
             }
-            result = left > right ? COMPARE_STATUS_GREATER_THAN :
-                     (left < right ? COMPARE_STATUS_LESS_THAN : COMPARE_STATUS_EQUAL);
+            result = CompareScalarValues(left, right);
         }
         if constexpr (IsAscending) {
             return result;
@@ -492,8 +509,7 @@ public:
         } else {
             T left = static_cast<omniruntime::vec::Vector<T> *>(leftVector)->GetValue(leftPosition);
             T right = static_cast<omniruntime::vec::Vector<T> *>(rightVector)->GetValue(rightPosition);
-            result = left > right ? COMPARE_STATUS_GREATER_THAN :
-                (left < right ? COMPARE_STATUS_LESS_THAN : COMPARE_STATUS_EQUAL);
+            result = CompareScalarValues(left, right);
         }
         if constexpr (IsAscending) {
             return result;
@@ -528,8 +544,7 @@ public:
         } else {
             T left = static_cast<omniruntime::vec::Vector<T> *>(leftVector)->GetValue(leftPosition);
             T right = static_cast<omniruntime::vec::Vector<T> *>(rightVector)->GetValue(rightPosition);
-            result = left > right ? COMPARE_STATUS_GREATER_THAN :
-                (left < right ? COMPARE_STATUS_LESS_THAN : COMPARE_STATUS_EQUAL);
+            result = CompareScalarValues(left, right);
         }
         if constexpr (IsAscending) {
             return result;
@@ -568,8 +583,7 @@ public:
         } else {
             T left = static_cast<omniruntime::vec::Vector<T> *>(leftVector)->GetValue(leftPosition);
             T right = static_cast<omniruntime::vec::Vector<T> *>(rightVector)->GetValue(rightPosition);
-            result = left > right ? COMPARE_STATUS_GREATER_THAN :
-                (left < right ? COMPARE_STATUS_LESS_THAN : COMPARE_STATUS_EQUAL);
+            result = CompareScalarValues(left, right);
         }
         if constexpr (IsAscending) {
             return result;
@@ -600,39 +614,13 @@ public:
         } else {
             right = static_cast<omniruntime::vec::Vector<T> *>(rightVector)->GetValue(rightPosition);
         }
-        return left > right ? COMPARE_STATUS_GREATER_THAN :
-                              left < right ? COMPARE_STATUS_LESS_THAN : COMPARE_STATUS_EQUAL;
+        return CompareScalarValues(left, right);
     }
 
     static ALWAYS_INLINE int32_t CompareDouble(vec::BaseVector *leftColumn, int32_t leftColumnPosition,
         vec::BaseVector *rightColumn, int32_t rightColumnPosition)
     {
-        double leftDouble;
-        double rightDouble;
-        if (leftColumn->GetEncoding() == vec::OMNI_DICTIONARY) {
-            leftDouble = static_cast<omniruntime::vec::Vector<vec::DictionaryContainer<double>> *>(leftColumn)
-                             ->GetValue(leftColumnPosition);
-        } else if (leftColumn->GetEncoding() == vec::OMNI_ENCODING_CONST) {
-            leftDouble = static_cast<vec::ConstVector<double> *>(leftColumn)->GetConstValue();
-        } else {
-            leftDouble = static_cast<omniruntime::vec::Vector<double> *>(leftColumn)->GetValue(leftColumnPosition);
-        };
-        if (rightColumn->GetEncoding() == vec::OMNI_DICTIONARY) {
-            rightDouble = static_cast<omniruntime::vec::Vector<vec::DictionaryContainer<double>> *>(rightColumn)
-                              ->GetValue(rightColumnPosition);
-        } else if (rightColumn->GetEncoding() == vec::OMNI_ENCODING_CONST) {
-            rightDouble = static_cast<vec::ConstVector<double> *>(rightColumn)->GetConstValue();
-        } else {
-            rightDouble = static_cast<omniruntime::vec::Vector<double> *>(rightColumn)->GetValue(rightColumnPosition);
-        };
-
-        if (leftDouble > rightDouble) {
-            return COMPARE_STATUS_GREATER_THAN;
-        } else if (leftDouble < rightDouble) {
-            return COMPARE_STATUS_LESS_THAN;
-        } else {
-            return COMPARE_STATUS_EQUAL;
-        }
+        return CompareTemplate<double>(leftColumn, leftColumnPosition, rightColumn, rightColumnPosition);
     }
 
     static ALWAYS_INLINE int32_t CompareVarchar(vec::BaseVector *leftColumn, int32_t leftColumnPosition,

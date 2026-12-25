@@ -3,7 +3,10 @@
  */
 
 #include "topn.h"
+#include <limits>
+#include <numeric>
 #include <vector>
+#include "operator/pages_index.h"
 #include "vector/vector_helper.h"
 #include "operator/util/operator_util.h"
 #include "operator/omni_id_type_vector_traits.h"
@@ -12,6 +15,9 @@ namespace omniruntime {
 namespace op {
 using namespace omniruntime::vec;
 using namespace std;
+
+// Keep the heap for small limits. Above one typical batch, share vectors across candidates.
+static constexpr int32_t TOPN_HEAP_LIMIT = 8192;
 
 TopNOperatorFactory::TopNOperatorFactory(const type::DataTypes &sourceTypes, int32_t limit, int32_t offset,
     int32_t *sortCols, int32_t *sortAscendings, int32_t *sortNullFirsts, int32_t sortColCount)
@@ -48,6 +54,11 @@ TopNOperator::TopNOperator(const type::DataTypes &sourceTypes, int32_t limit, in
 {
     int32_t eachRowSize = OperatorUtil::GetRowSize(sourceTypes.Get());
     maxRowCount = OperatorUtil::GetMaxRowCount(eachRowSize);
+    if (limit > TOPN_HEAP_LIMIT && sortColCount > 0) {
+        pages = std::make_unique<PagesIndex>(sourceTypes);
+        outputCols.resize(sourceTypesCount);
+        std::iota(outputCols.begin(), outputCols.end(), 0);
+    }
 }
 
 TopNOperator::~TopNOperator()
@@ -91,6 +102,36 @@ int CompareVectorBatch(int32_t leftPosition, omniruntime::vec::VectorBatch *left
     return compare;
 }
 
+void TopNOperator::SortPages()
+{
+    pages->Prepare();
+    pages->Sort(sortCols.data(), sortAscendings.data(), sortNullFirsts.data(), sortColCount, 0,
+        static_cast<int32_t>(pages->GetRowCount()));
+}
+
+std::unique_ptr<VectorBatch> TopNOperator::ReadPages(int32_t start, int32_t count)
+{
+    auto batch = std::make_unique<VectorBatch>(count);
+    VectorHelper::AppendVectors(batch.get(), sourceTypes, count);
+    pages->GetOutput(outputCols.data(), sourceTypesCount, batch.get(), sourceTypes.GetIds(), start, count);
+    return batch;
+}
+
+void TopNOperator::CompactPages()
+{
+    SortPages();
+    auto retained = std::make_unique<PagesIndex>(sourceTypes);
+    // Apply the offset only on final output: later input can still change the first rows.
+    for (int32_t start = 0; start < limit;) {
+        const int32_t count = std::min<int64_t>(maxRowCount, limit - start);
+        auto batch = ReadPages(start, count);
+        retained->AddVecBatch(batch.get());
+        batch.release();
+        start += count;
+    }
+    pages = std::move(retained);
+}
+
 int32_t TopNOperator::AddInput(VectorBatch *vectorBatch)
 {
     if (vectorBatch->GetRowCount() <= 0) {
@@ -99,6 +140,15 @@ int32_t TopNOperator::AddInput(VectorBatch *vectorBatch)
         return 0;
     }
 
+    if (pages) {
+        pages->AddVecBatch(vectorBatch);
+        ResetInputVecBatch();
+        if (pages->GetRowCount() >= 2LL * limit) {
+            CompactPages();
+        }
+        SetStatus(OMNI_STATUS_NORMAL);
+        return 0;
+    }
     auto typeIds = sourceTypes.GetIds();
     int32_t position = 0;
     for (; (static_cast<int32_t>(pq.size()) < limit) && (position < vectorBatch->GetRowCount()); ++position) {
@@ -280,11 +330,9 @@ static void ALWAYS_INLINE SetVectorForSingleRowVecBatch(omniruntime::vec::Vector
     using Vector = typename NativeAndVectorType<typeId>::vector;
     using DictVector = typename NativeAndVectorType<typeId>::dictVector;
 
-    auto flatVector = VectorHelper::CreateFlatVector<typeId>(1);
-    if (vector->IsNull(position)) {
-        (static_cast<Vector *>(flatVector))->SetNull(0);
-    } else {
-        Type value;
+    const bool isNull = vector->IsNull(position);
+    Type value{};
+    if (!isNull) {
         if (vector->GetEncoding() == OMNI_DICTIONARY) {
             value = (static_cast<DictVector *>(vector))->GetValue(position);
         } else if (vector->GetEncoding() == OMNI_ENCODING_CONST) {
@@ -292,7 +340,20 @@ static void ALWAYS_INLINE SetVectorForSingleRowVecBatch(omniruntime::vec::Vector
         } else {
             value = (static_cast<Vector *>(vector))->GetValue(position);
         }
-        (static_cast<Vector *>(flatVector))->SetValue(0, value);
+    }
+    // A TopN candidate owns just one row. Later replacements can grow the string buffer.
+    int32_t capacityInBytes = 0;
+    if constexpr (std::is_same_v<Type, std::string_view>) {
+        if (UNLIKELY(value.size() > std::numeric_limits<int32_t>::max())) {
+            throw omniruntime::exception::OmniException("STRING_CONTAINER_ERROR", "String offset exceeds int32_t");
+        }
+        capacityInBytes = static_cast<int32_t>(value.size());
+    }
+    auto flatVector = static_cast<Vector *>(VectorHelper::CreateFlatVector<typeId>(1, capacityInBytes));
+    if (isNull) {
+        flatVector->SetNull(0);
+    } else {
+        flatVector->SetValue(0, value);
     }
     singleRowVecBatch->Append(flatVector);
 }
@@ -394,6 +455,25 @@ int32_t TopNOperator::GetOutput(VectorBatch **outputVecBatch)
         return 0;
     }
     if (isFinished()) {
+        return 0;
+    }
+    if (pages) {
+        if (outputtedRowCount == 0) {
+            totalRowCount = std::min<int64_t>(limit, pages->GetRowCount()) - offset;
+            if (totalRowCount <= 0) {
+                pages.reset();
+                SetStatus(OMNI_STATUS_FINISHED);
+                return 0;
+            }
+            SortPages();
+        }
+        const int32_t count = std::min(maxRowCount, totalRowCount - outputtedRowCount);
+        *outputVecBatch = ReadPages(offset + outputtedRowCount, count).release();
+        outputtedRowCount += count;
+        if (!HasNext()) {
+            pages.reset();
+            SetStatus(OMNI_STATUS_FINISHED);
+        }
         return 0;
     }
     if (!hasFilledResult) {
@@ -505,6 +585,7 @@ void TopNOperator::SetRowValueForVectorBatch(int64_t rowNum, vec::BaseVector *pq
 
 OmniStatus TopNOperator::Close()
 {
+    pages.reset();
     if (inputVecBatch != nullptr) {
         VectorHelper::FreeVecBatch(inputVecBatch);
         inputVecBatch = nullptr;
